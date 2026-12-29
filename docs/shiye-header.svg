@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 560" role="img" aria-labelledby="title desc">
+  <title id="title">拾页 · 网文与轻小说阅读器</title>
+  <desc id="desc">深绿色文库档案风格的项目头图，包含打开的书页和书签标记。</desc>
+  <rect width="1600" height="560" rx="28" fill="#20382d"/>
+  <path d="M0 456H1600M0 472H1600" stroke="#6f8a76" stroke-opacity=".18"/>
+  <g transform="translate(108 104)">
+    <rect width="286" height="286" rx="28" fill="#f6f4ed"/>
+    <path d="M66 76c50-28 94-28 132 0v142c-38-28-82-28-132 0V76Z" fill="#dfe8d6" stroke="#20382d" stroke-width="8" stroke-linejoin="round"/>
+    <path d="M198 76c38-28 82-28 132 0v142c-50-28-94-28-132 0V76Z" fill="#f1e2be" stroke="#20382d" stroke-width="8" stroke-linejoin="round"/>
+    <path d="M198 76v142" stroke="#20382d" stroke-width="8"/>
+    <path d="M238 42h54v116l-27-23-27 23Z" fill="#b8794c" stroke="#20382d" stroke-width="7" stroke-linejoin="round"/>
+    <path d="M82 112h76M82 140h76M82 168h52M220 112h78M220 140h58M220 168h70" stroke="#527060" stroke-width="7" stroke-linecap="round"/>
+  </g>
+  <g fill="#f6f4ed">
+    <text x="500" y="224" font-family="serif" font-size="82" font-weight="700" letter-spacing="12">拾页</text>
+    <text x="506" y="292" font-family="sans-serif" font-size="25" letter-spacing="8" fill="#c5d6c5">SHIYE · NOVEL READER</text>
+    <text x="506" y="370" font-family="sans-serif" font-size="27" fill="#dbe6d8">网文与轻小说 · 书架 · 书签 · 离线阅读</text>
+  </g>
+  <path d="M506 408h490" stroke="#b8794c" stroke-width="4"/>
+  <circle cx="1020" cy="408" r="6" fill="#b8794c"/>
+</svg>

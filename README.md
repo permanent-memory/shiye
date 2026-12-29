@@ -1,4 +1,18 @@
-# 拾页 · 网文与轻小说阅读器
+<p align="center">
+  <img src="docs/shiye-header.svg" alt="拾页 · 网文与轻小说阅读器" width="100%">
+</p>
+
+<p align="center">
+  <a href="https://github.com/permanent-memory/shiye/releases/latest"><img src="https://img.shields.io/github/v/release/permanent-memory/shiye?style=flat-square&color=365b47" alt="最新版本"></a>
+  <a href="https://github.com/permanent-memory/shiye/releases/latest"><img src="https://img.shields.io/github/downloads/permanent-memory/shiye/total?style=flat-square&color=b8794c" alt="下载量"></a>
+  <a href="https://github.com/permanent-memory/shiye/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-20382d?style=flat-square" alt="许可证"></a>
+  <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/node-%3E%3D18-5f7868?style=flat-square" alt="Node.js 18 或更高版本"></a>
+  <a href="https://github.com/permanent-memory/shiye"><img src="https://img.shields.io/github/stars/permanent-memory/shiye?style=flat-square&color=d49a62" alt="GitHub Stars"></a>
+</p>
+
+<p align="center"><strong>一个安静的本地小说阅读器，把网文、轻小说、书架和阅读进度放在同一个窗口里。</strong></p>
+
+<p align="center"><a href="https://github.com/permanent-memory/shiye/releases/latest">立即下载 Windows 便携版</a> · <a href="#功能">查看功能</a> · <a href="#本地运行">从源码运行</a></p>
 
 拾页是一款面向 Windows 的本地小说阅读器，提供网文和轻小说两种模式。它把在线书源、本地书籍、书架、阅读进度、书签和离线缓存放在同一个界面里。
 
@@ -6,7 +20,7 @@
 
 ## 界面预览
 
-同一套界面会根据窗口尺寸自动调整书籍网格、筛选栏、底部导航和阅读区域。
+截图来自打包后的真实程序。同一套界面会根据窗口尺寸自动调整书籍网格、筛选栏、底部导航和阅读区域。
 
 ### 电脑端
 
@@ -19,6 +33,8 @@
 ### 手机端
 
 ![拾页手机端界面](docs/screenshots/shiye-mobile.png)
+
+截图说明。电脑端展示五列书籍网格，平板端收紧内容宽度并保留筛选栏，手机端切换为双列书库和底部导航。
 
 ## 功能
 
@@ -43,6 +59,14 @@
 书源配置位于 [`sources/`](sources/) 目录。当前仓库包含网文和轻小说书源配置，具体可用性取决于上游站点的访问状态和页面结构。
 
 书源配置只描述搜索、详情、目录和正文的提取规则，不包含任何书籍内容。
+
+## 快速下载
+
+Windows 用户可以直接下载最新便携版，双击后即可使用，不需要单独安装 Node.js。
+
+[下载 Shiye-1.0.0-portable.exe](https://github.com/permanent-memory/shiye/releases/latest/download/Shiye-1.0.0-portable.exe)
+
+也可以打开 [GitHub Releases](https://github.com/permanent-memory/shiye/releases) 查看历史版本和文件校验值。
 
 ## 本地运行
 
