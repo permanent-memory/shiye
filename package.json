@@ -19,7 +19,7 @@
     "electron-builder": "^26.18.0"
   },
   "main": "electron/main.js",
-  "description": "拾页 · 本地小说阅读器",
+  "description": "拾页 · 网文与轻小说本地阅读器",
   "author": "拾页",
   "license": "UNLICENSED",
   "build": {
