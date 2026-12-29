@@ -440,9 +440,10 @@ return http.createServer(async(req,res)=>{
   const contentParams={bookTitle:q.get('bookTitle'),chapterTitle:q.get('chapterTitle')||'',chapterIndex:index===null?undefined:Number(index)};
   return json(res,200,await trackedSource(s,'content',()=>dedupeOperation('content:'+JSON.stringify([s.id,url,contentParams]),()=>resolveChapter(s,url,contentParams))));
  }
- const files={'/':'index.html','/app.js':'app.js','/style.css':'style.css'};const file=files[u.pathname];
+ const files={'/':'index.html','/app.js':'app.js','/style.css':'style.css','/brand-mark.png':'brand-mark.png'};const file=files[u.pathname];
  if(!file)return json(res,404,{error:'未找到页面'});
- res.writeHead(200,{'Content-Type':file.endsWith('.js')?'text/javascript; charset=utf-8':file.endsWith('.css')?'text/css; charset=utf-8':'text/html; charset=utf-8','Cache-Control':'no-cache'}); fs.createReadStream(path.join(__dirname,'public',file)).pipe(res);
+ const contentType=file.endsWith('.js')?'text/javascript; charset=utf-8':file.endsWith('.css')?'text/css; charset=utf-8':file.endsWith('.png')?'image/png':'text/html; charset=utf-8';
+ res.writeHead(200,{'Content-Type':contentType,'Cache-Control':'no-cache'}); fs.createReadStream(path.join(__dirname,'public',file)).pipe(res);
  }catch(e){console.error(`[${requestId}] ${req.method} ${req.url}`,e);json(res,502,{error:e.message||'服务端请求失败',requestId,...(e.originalError?{originalError:e.originalError}:{}),...(e.errors?{errors:e.errors}:{})});}
 });
 }
