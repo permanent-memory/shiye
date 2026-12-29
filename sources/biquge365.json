@@ -80,7 +80,7 @@
         "name": "其他小说"
       }
     ],
-    "pagePattern": "/sort/{id}_{page}/",
+    "pagePattern": "/sort/{category}_{page}/",
     "maxPage": 1,
     "rules": {
       "list": "ul.gengxin > li",
@@ -88,9 +88,88 @@
       "url": ".name a@href",
       "cover": "img@src"
     },
-    "pageSize": 10,
+    "pageSize": 30,
     "upstreamPageSize": 24,
-    "resolveCovers": true
+    "resolveCovers": true,
+    "facets": [
+      {
+        "id": "category",
+        "name": "分类",
+        "default": "1",
+        "options": [
+          {
+            "value": "1",
+            "label": "玄幻魔法"
+          },
+          {
+            "value": "2",
+            "label": "仙侠修真"
+          },
+          {
+            "value": "3",
+            "label": "都市言情"
+          },
+          {
+            "value": "4",
+            "label": "网游动漫"
+          },
+          {
+            "value": "5",
+            "label": "科幻小说"
+          },
+          {
+            "value": "6",
+            "label": "恐怖灵异"
+          },
+          {
+            "value": "7",
+            "label": "历史军事"
+          },
+          {
+            "value": "8",
+            "label": "其他小说"
+          }
+        ]
+      },
+      {
+        "id": "status",
+        "name": "连载状态",
+        "default": "0",
+        "options": [
+          {
+            "value": "0",
+            "label": "全部"
+          },
+          {
+            "value": "1",
+            "label": "连载中"
+          },
+          {
+            "value": "2",
+            "label": "已完结"
+          }
+        ]
+      },
+      {
+        "id": "displaySort",
+        "name": "页面排序",
+        "default": "0",
+        "options": [
+          {
+            "value": "0",
+            "label": "书源默认"
+          },
+          {
+            "value": "1",
+            "label": "书名排序"
+          },
+          {
+            "value": "2",
+            "label": "作者排序"
+          }
+        ]
+      }
+    ]
   },
   "kind": "novel"
 }

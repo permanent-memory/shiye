@@ -2,22 +2,112 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
+const crypto = require('node:crypto');
 const cheerio = require('cheerio');
+const JSZip = require('jszip');
 const {directRequest}=require('./direct-request');
 const { searchHTML, pageHTML, fetchImageBuffer, closeBrowser } = require('./browser');
-const sources = fs.readdirSync(path.join(__dirname, 'sources')).filter(f=>f.endsWith('.json')).map(f=>JSON.parse(fs.readFileSync(path.join(__dirname,'sources',f),'utf8')));
+const bundledSources = fs.readdirSync(path.join(__dirname, 'sources')).filter(f=>f.endsWith('.json')).map(f=>JSON.parse(fs.readFileSync(path.join(__dirname,'sources',f),'utf8')));
+const customSourceDir = process.env.SHIYE_DATA_DIR || path.join(__dirname, '.shiye-data');
+const customSourceFile = path.join(customSourceDir, 'custom-sources.json');
+function readCustomSources(){
+ try{const value=JSON.parse(fs.readFileSync(customSourceFile,'utf8'));return Array.isArray(value)?value:[];}catch{return [];}
+}
+function writeCustomSources(){fs.mkdirSync(customSourceDir,{recursive:true});fs.writeFileSync(customSourceFile,JSON.stringify(customSources,null,2),'utf8');}
+let customSources=readCustomSources().map(source=>({...source,custom:true}));
+let sources=[...bundledSources,...customSources];
 const { AsyncLocalStorage } = require('node:async_hooks');
 const requestContext = new AsyncLocalStorage();
 const discoverCache = new Map(), metadataCache = new Map();
 const cache = new Map(), booksCache = new Map(), chapterCache = new Map();
 const imageCache = new Map(), pendingImages = new Map();
-async function browserImage(url){
+const pendingDocuments = new Map(), pendingOperations = new Map(), sourceHealth = new Map();
+
+function validateSource(source){
+ const errors=[];
+ if(!source?.id||!source?.name)errors.push('缺少 id 或 name');
+ try{const base=new URL(source.baseUrl);if(!['http:','https:'].includes(base.protocol))errors.push('baseUrl 必须使用 http 或 https');}
+ catch{errors.push('baseUrl 不是有效网址');}
+ if(!source.bookIdPattern)errors.push('缺少 bookIdPattern');
+ if(!source.search?.rules||!source.search.rules.list)errors.push('缺少 search.rules.list');
+ if(!source.detail?.catalogUrl||!source.detail?.rules?.name)errors.push('detail 配置不完整');
+ if(!source.catalog?.list||!source.catalog?.name||!source.catalog?.url)errors.push('catalog 配置不完整');
+ if(!source.content?.container||!Array.isArray(source.content.removeLinesMatching))errors.push('content 配置不完整');
+ if(source.discover&&(!source.discover.pagePattern||!source.discover.rules?.list))errors.push('discover 配置不完整');
+ return errors;
+}
+const invalidSources=sources.flatMap(source=>validateSource(source).map(error=>`${source?.id||'unknown'}：${error}`));
+if(invalidSources.length)throw new Error('书源配置校验失败：'+invalidSources.join('；'));
+function sourceHealthSnapshot(){
+ return Object.fromEntries(sources.map(source=>{
+  const item=sourceHealth.get(source.id)||{};
+  return [source.id,{status:item.status||'unknown',operation:item.operation||'',ok:item.ok??null,message:item.message||'',consecutiveFailures:item.consecutiveFailures||0,lastLatencyMs:item.lastLatencyMs??null,lastSuccess:item.lastSuccess?new Date(item.lastSuccess).toISOString():null,lastFailure:item.lastFailure?new Date(item.lastFailure).toISOString():null}];
+ }));
+}
+function recordSourceHealth(source,ok,operation,error,started){
+ const previous=sourceHealth.get(source.id)||{};
+ sourceHealth.set(source.id,{status:ok?'healthy':'unhealthy',operation,ok,message:ok?'':String(error?.message||error||'请求失败'),consecutiveFailures:ok?0:(previous.consecutiveFailures||0)+1,lastLatencyMs:Date.now()-started,lastSuccess:ok?Date.now():previous.lastSuccess,lastFailure:ok?previous.lastFailure:Date.now()});
+}
+async function trackedSource(source,operation,task){
+ const started=Date.now();
+ try{const result=await task();recordSourceHealth(source,true,operation,null,started);return result;}
+ catch(error){recordSourceHealth(source,false,operation,error,started);throw error;}
+}
+function cacheSnapshot(){
+ return {discover:discoverCache.size,metadata:metadataCache.size,search:cache.size,books:booksCache.size,chapters:chapterCache.size,images:imageCache.size,inFlightOperations:pendingOperations.size,inFlightDocuments:pendingDocuments.size,inFlightImages:pendingImages.size};
+}
+async function dedupeOperation(key,task){
+ if(pendingOperations.has(key))return pendingOperations.get(key);
+ const operation=Promise.resolve().then(task);pendingOperations.set(key,operation);
+ try{return await operation;}finally{pendingOperations.delete(key);}
+}
+function localParagraphsFromHtml(html){
+ const $=cheerio.load(html);$('script,style,noscript,iframe,form,button,nav').remove();
+ const root=$('body').length?$('body'):$('html');root.find('br').replaceWith('\n');root.find('h1,h2,h3,h4,p,div,li,blockquote').each((_,el)=>{$(el).prepend('\n').append('\n');});
+ return root.text().replace(/\u0000/g,'').split(/\r?\n/).map(v=>v.replace(/\s+/g,' ').trim()).filter(Boolean);
+}
+function localParagraphsFromText(text){
+ return String(text||'').replace(/\r\n?/g,'\n').split(/\n+/).map(v=>v.trim()).filter(Boolean);
+}
+async function importLocalBook(payload){
+ if(!payload||typeof payload.name!=='string'||typeof payload.data!=='string')throw new Error('本地书籍数据不完整');
+ const name=payload.name.trim(),extension=path.extname(name).toLowerCase();
+ if(!name||!['.txt','.md','.markdown','.html','.htm','.epub','.pdf'].includes(extension))throw new Error('支持 TXT、Markdown、HTML、EPUB 和 PDF 文件');
+ const buffer=Buffer.from(payload.data,'base64');if(!buffer.length||buffer.length>60*1024*1024)throw new Error('本地书籍大小需在 60 MB 以内');
+ let title=name.replace(/\.[^.]+$/,'')||'未命名书籍',author='',cover='',chapters=[];
+ if(extension==='.epub'){
+  const zip=await JSZip.loadAsync(buffer),containerFile=zip.file('META-INF/container.xml');if(!containerFile)throw new Error('EPUB 缺少容器信息');
+  const container=cheerio.load(await containerFile.async('string')),rootfile=container('rootfile').attr('full-path');if(!rootfile)throw new Error('EPUB 缺少 OPF 文件');
+  const opfFile=zip.file(rootfile);if(!opfFile)throw new Error('EPUB OPF 文件不存在');const opf=cheerio.load(await opfFile.async('string'),{xmlMode:true});
+  title=opf('metadata title, metadata dc\\:title').first().text().trim()||title;author=opf('metadata creator, metadata dc\\:creator').first().text().trim()||'';
+  const manifest=new Map();opf('manifest item').each((_,el)=>manifest.set(opf(el).attr('id'),{href:opf(el).attr('href')||'',media:opf(el).attr('media-type')||''}));
+  const opfDir=path.posix.dirname(rootfile);const resolveHref=href=>path.posix.normalize(path.posix.join(opfDir,decodeURIComponent(href))).replace(/^\.\//,'');
+  const coverId=opf('metadata meta[name="cover"]').attr('content'),coverItem=(coverId&&manifest.get(coverId))||[...manifest.values()].find(item=>item.media.startsWith('image/'));if(coverItem){const coverFile=zip.file(resolveHref(coverItem.href));if(coverFile){const coverBuffer=await coverFile.async('nodebuffer');if(coverBuffer.length<=3*1024*1024)cover=`data:${coverItem.media};base64,${coverBuffer.toString('base64')}`;}}
+  const spine=[];opf('spine itemref').each((_,el)=>{const item=manifest.get(opf(el).attr('idref'));if(item)spine.push(item);});
+  for(let index=0;index<spine.length&&index<500;index++){
+   const item=spine[index],file=zip.file(resolveHref(item.href));if(!file)continue;const paragraphs=localParagraphsFromHtml(await file.async('string'));if(!paragraphs.length)continue;
+   const chapterTitle=paragraphs.find(p=>p.length<80)||`第 ${index+1} 章`;chapters.push({name:chapterTitle,url:`local:${index}`,paragraphs,content:paragraphs.join('\n\n')});
+  }
+ }else if(extension==='.pdf'){
+  chapters=[{name, url:'local:0', paragraphs:[], content:'', pdfData:`data:application/pdf;base64,${buffer.toString('base64')}`}];
+ }else{
+  const text=new TextDecoder('utf-8').decode(buffer);const paragraphs=extension==='.html'||extension==='.htm'?localParagraphsFromHtml(text):localParagraphsFromText(text.replace(/^---[\s\S]*?---/,'').replace(/^#{1,6}\s+/gm,''));
+  if(!paragraphs.length)throw new Error('文件内没有可阅读的正文');chapters=[{name:'正文',url:'local:0',paragraphs,content:paragraphs.join('\n\n')}];
+ }
+ if(!chapters.length)throw new Error('没有解析出可阅读章节');
+ const id=crypto.createHash('sha1').update(name+'\0'+buffer).digest('hex').slice(0,20);
+ return {id,source:'local',sourceName:'本地书籍',url:'local:'+id,name:title,author,cover,chapters,localFormat:extension.slice(1)};
+}
+function readRequestBody(req,maxBytes=70*1024*1024){
+ return new Promise((resolve,reject)=>{let size=0;const chunks=[];req.on('data',chunk=>{size+=chunk.length;if(size>maxBytes){reject(new Error('请求数据过大'));req.destroy();return;}chunks.push(chunk);});req.on('end',()=>resolve(Buffer.concat(chunks)));req.on('error',reject);});
+}
+async function browserImage(url,referer){
  const hit=imageCache.get(url);
  if(hit&&Date.now()-hit.time<3600000)return hit.data;
  imageCache.delete(url);
  if(pendingImages.has(url))return pendingImages.get(url);
  const operation=(async()=>{
-  const {buffer,contentType}=await fetchImageBuffer(url),data={buffer,type:contentType};
+  const {buffer,contentType}=await fetchImageBuffer(url,referer),data={buffer,type:contentType};
   if(imageCache.size>=100)imageCache.delete(imageCache.keys().next().value);
   imageCache.set(url,{data,time:Date.now()});return data;
  })();
@@ -26,7 +116,21 @@ async function browserImage(url){
 }
 function remember(map,key,data,ttl=300000){if(map.size>=500)map.delete(map.keys().next().value);map.set(key,{data,time:Date.now(),ttl});return data;}
 function cached(map,key){const item=map.get(key);if(item && Date.now()-item.time<item.ttl)return item.data;map.delete(key);}
+function stale(map,key){return map.get(key)?.data;}
 function checkDeadline(){const ctx=requestContext.getStore();if(ctx?.signal.aborted)throw new Error('自动换源超时');}
+// Upstreams may answer 403 HTML while claiming image/jpeg, so trust the bytes.
+function isImageBuffer(buffer){
+ if(!buffer||buffer.length<4)return false;
+ const head=buffer.subarray(0,12).toString('hex');
+ return head.startsWith('ffd8ff')||head.startsWith('89504e47')||head.startsWith('47494638')||head.startsWith('424d')
+  ||(head.startsWith('52494646')&&buffer.subarray(8,12).toString()==='WEBP')
+  ||(buffer.subarray(4,8).toString()==='ftyp'&&/avif|heic|mif1/.test(buffer.subarray(8,12).toString()));
+}
+function sendImage(res,buffer,type){
+ const kind=/^image\/(jpeg|png|gif|webp|avif|bmp)$/i.exec(type||'')?.[1]||'jpeg';
+ res.writeHead(200,{'Content-Type':'image/'+kind,'Cache-Control':'public, max-age=3600','X-Content-Type-Options':'nosniff'});
+ res.end(buffer);
+}
 
 function absolute(value, s) { return value ? new URL(value, s.baseUrl).href : ''; }
 function allowed(value, s) {
@@ -34,31 +138,55 @@ function allowed(value, s) {
  if (!['http:','https:'].includes(u.protocol) || u.hostname !== new URL(s.baseUrl).hostname) throw new Error('URL 必须属于所选书源');
  return u.href;
 }
+function imageAllowed(value, s) {
+ const u = new URL(absolute(value,s));
+ const base = new URL(s.baseUrl).hostname, hosts = [base, ...(s.imageHosts||[])];
+ if (!['http:','https:'].includes(u.protocol) || !hosts.some(h => u.hostname === h || u.hostname.endsWith('.' + h))) throw new Error('URL 必须属于所选书源');
+ return u.href;
+}
 function rule($, el, spec) {
  const i=spec.lastIndexOf('@'); const selector=i<0?spec:spec.slice(0,i); const attr=i<0?'text':spec.slice(i+1);
  const node=selector?$(el).find(selector).first():$(el);
  return (attr==='text'?node.text():attr==='html'?node.html():node.attr(attr)||'')?.trim()||'';
 }
+function fallbackCoverUrl(s, fallback, href, context) {
+ const existing=context?.find('img').first().attr('data-original')||context?.find('img').first().attr('src')||'';
+ if(existing)return absolute(existing,s);
+ const match=String(href||'').match(/^\/novel\/(\d+)(?:\.html)?$/);
+ if(!match||!fallback?.coverPattern)return '';
+ const id=match[1],bucket=id.length>3?id[0]:'0';
+ return absolute(fallback.coverPattern.replaceAll('{id}',id).replaceAll('{bucket}',bucket),s);
+}
 async function request(url, options={}) {
  let last;
- for(let attempt=0;attempt<2;attempt++) {
+ const maxAttempts=3;
+ for(let attempt=0;attempt<maxAttempts;attempt++) {
   checkDeadline();
   const controller=new AbortController(); const ctx=requestContext.getStore();const abort=()=>controller.abort();ctx?.signal.addEventListener('abort',abort,{once:true});const timer=setTimeout(abort,Math.min(15000,ctx?Math.max(1,ctx.deadline-Date.now()):15000));
   try {
    if(options.direct)return await directRequest(url,{...options,signal:controller.signal});
    const res=await fetch(url,{...options,signal:controller.signal});
-   if(!res.ok) throw new Error(`上游 HTTP ${res.status}`);
+   if(!res.ok){const error=new Error(`上游 HTTP ${res.status}`);error.status=res.status;error.retryable=[408,425,429,500,502,503,504].includes(res.status);error.retryAfter=Number(res.headers.get('retry-after'))||0;throw error;}
    const buffer=Buffer.from(await res.arrayBuffer());
    if(!buffer.length) throw new Error('上游返回空响应');
    return {buffer,type:res.headers.get('content-type')||''};
-  } catch(e) {last=e;} finally {clearTimeout(timer);ctx?.signal.removeEventListener('abort',abort);}
+  } catch(e) {last=e;const retryable=e?.retryable!==false&&(!e?.status||[408,425,429,500,502,503,504].includes(e.status));if(attempt<maxAttempts-1&&retryable&&!ctx?.signal.aborted){const retryAfter=Math.min(5000,Math.max(0,Number(e.retryAfter||0)*1000));const delay=retryAfter||350*(attempt+1)+Math.round(Math.random()*180);await new Promise(resolve=>setTimeout(resolve,delay));}else break;} finally {clearTimeout(timer);ctx?.signal.removeEventListener('abort',abort);}
  }
- throw new Error(last.name==='AbortError'?'请求超时（15 秒，已重试 1 次）':last.message);
+ throw new Error(last?.name==='AbortError'?'请求超时（每次 15 秒，已重试 2 次）':last?.message||'上游请求失败');
 }
 async function document(url,s, options={}) {
- const response=await request(url,{...options,direct:!!s.direct,headers:{'User-Agent':'Mozilla/5.0','Accept-Language':'zh-CN,zh;q=0.9',...s.headers,...options.headers}});
- const charset=response.type.match(/charset\s*=\s*["']?([^\s;"']+)/i)?.[1]||'utf-8';
- return cheerio.load(new TextDecoder(charset).decode(response.buffer));
+ const requestOptions={...options,direct:!!s.direct,headers:{'User-Agent':'Mozilla/5.0','Accept-Language':'zh-CN,zh;q=0.9',...s.headers,...options.headers}};
+ const key=JSON.stringify([s.id,url,requestOptions.method||'GET',requestOptions.body||'',requestOptions.headers]);
+ if(pendingDocuments.has(key))return pendingDocuments.get(key);
+ const operation=(async()=>{
+  const response=await request(url,requestOptions);
+  const charset=response.type.match(/charset\s*=\s*["']?([^\s;"']+)/i)?.[1]||'utf-8';
+  let text;
+  try{text=new TextDecoder(charset).decode(response.buffer);}catch{text=new TextDecoder('utf-8').decode(response.buffer);}
+  return cheerio.load(text);
+ })();
+ pendingDocuments.set(key,operation);
+ try{return await operation;}finally{pendingDocuments.delete(key);}
 }
 async function search(s,key) {
  checkDeadline();
@@ -67,9 +195,15 @@ async function search(s,key) {
  const replace=v=>v.replaceAll('{{key}}',encodeURIComponent(key));
  const url=absolute(replace(s.search.url),s);
  const options={method:s.search.method||'GET',...(s.search.body?{body:replace(s.search.body)}:{}),headers:{'Content-Type':'application/x-www-form-urlencoded',...(s.search.referer?{Referer:s.search.referer}:{})}};
- const $=s.search.needsBrowser?cheerio.load(await searchHTML(s,url,options)):await document(url,s,options);
+ let $,fallbackUsed=false;
+ if(s.search.preferFallback&&s.search.fallback){$=await document(allowed(absolute(s.search.fallback.url||'/',s),s),s,options);fallbackUsed=true;}
+ else try{$=s.search.needsBrowser?cheerio.load(await searchHTML(s,url,options)):await document(url,s,options);}
+ catch(error){if(!s.search.fallback){if(previous?.data?.length)return previous.data;throw error;}$=await document(allowed(absolute(s.search.fallback.url||'/',s),s),s,options);fallbackUsed=true;}
  const results=[]; const seen=new Set();
- $(s.search.rules.list).each((_,el)=>{const r=s.search.rules; const url=absolute(rule($,el,r.url),s); const name=rule($,el,r.name); if(url&&name&&!seen.has(url)){seen.add(url);results.push({source:s.id,sourceName:s.name,name,url,author:rule($,el,r.author)});}});
+ const rules=fallbackUsed&&s.search.fallback.rules?s.search.fallback.rules:s.search.rules;
+ $(rules.list).each((_,el)=>{const url=absolute(rule($,el,rules.url),s); const name=rule($,el,rules.name); if(url&&name&&!seen.has(url)){seen.add(url);results.push({source:s.id,sourceName:s.name,name,url,author:rule($,el,rules.author)});}});
+  if(fallbackUsed&&s.search.fallback.genericNovelLinks){$('a[href^="/novel/"]').each((_,el)=>{const href=$(el).attr('href')||'',match=href.match(/^\/novel\/\d+(?:\.html)?$/);if(!match)return;const context=$(el).closest('.bookbox,.mind-book,.book-info,.itemInfo');const contextual=context.find('.bookname,.book-name,.book-title').first().text().replace(/\s+/g,' ').trim();const raw=$(el).text().replace(/\s+/g,' ').trim();const name=contextual||$(el).attr('title')||$(el).attr('aria-label')||raw||$(el).find('img').attr('alt')||'';if(!name||/^(立即阅读|开始阅读|阅读)$/.test(name))return;const url=absolute(href,s);if(seen.has(url))return;seen.add(url);results.push({source:s.id,sourceName:s.name,name,url,author:'',cover:fallbackCoverUrl(s,s.search.fallback,href,context)});});}
+ if(fallbackUsed){const needle=key.toLocaleLowerCase(),matched=results.filter(item=>(item.name+' '+(item.author||'')).toLocaleLowerCase().includes(needle));if(!matched.length)throw new Error('轻小说搜索受到站点验证码保护，请先从发现页选择书籍');return matched;}
  if(!results.length && /搜索间隔/.test($.html())) throw new Error('站点搜索限流，请等待 15 秒后重试');
  cache.set(ck,{time:Date.now(),data:results}); return results;
 }
@@ -97,25 +231,72 @@ async function book(s,url){
  if(!data.chapters.length) throw new Error('未找到目录章节，请检查书源规则');
  return remember(booksCache,key,data,60000);
 }
+async function bookWithFallback(s,url,title=''){
+ try{return await book(s,url);}
+ catch(originalError){
+  const staleBook=stale(booksCache,s.id+':'+url);if(staleBook)return {...staleBook,stale:true};
+  if(!title)return Promise.reject(originalError);
+  const query=shortTitle(title),alternatives=sources.filter(other=>other.id!==s.id&&(other.kind||'novel')===(s.kind||'novel')).slice(0,3),failures=[];
+  for(const alternative of alternatives){
+   try{
+    const results=await search(alternative,query),candidate=results.map(item=>({...item,score:Math.max(titleScore(item.name,title),titleScore(item.name,query))})).sort((a,b)=>b.score-a.score)[0];
+    if(!candidate||candidate.score<0.65)throw new Error('没有找到匹配书籍');
+    const resolved=await book(alternative,candidate.url);return {...resolved,switchedFrom:s.id,switchedFromName:s.name};
+   }catch(error){failures.push(alternative.name+'：'+error.message);}
+  }
+  const error=new Error(originalError.message+'。自动换源失败'+(failures.length?'：'+failures.join('；'):''));error.originalError=originalError;throw error;
+ }
+}
 function discoverField($,el,spec){
  if(typeof spec==='string')return rule($,el,spec);
  const value=rule($,el,spec.selector),part=(spec.split?value.split(spec.split)[spec.index||0]||'':value).trim();return spec.pattern?part.match(new RegExp(spec.pattern))?.[spec.group||0]||'':part;
 }
+function applyDiscoverFacets(items,facets={}){
+ let result=[...items];
+ const status=String(facets.status??'0');
+ if(status!=='0'){const completed=/完本|完结|已完结|完成|终结/;result=result.filter(item=>status==='2'?completed.test(item.status||''):Boolean(item.status)&&!completed.test(item.status));}
+ const displaySort=String(facets.displaySort??'0');
+ if(displaySort==='1')result.sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'zh-CN'));
+ if(displaySort==='2')result.sort((a,b)=>String(a.author||'').localeCompare(String(b.author||''),'zh-CN'));
+ return result;
+}
 async function discover(s,category,page,facets={}){
  const key=JSON.stringify([s.id,category,page,facets]);const hit=cached(discoverCache,key);if(hit)return hit;
- const d=s.discover,pageSize=d.pageSize||10,upstreamSize=d.upstreamPageSize||pageSize;
- const pattern=n=>absolute(d.pagePattern.replaceAll('{id}',encodeURIComponent(category||'')).replaceAll('{page}',String(n)).replace(/\{([^{}]+)\}/g,(_,id)=>encodeURIComponent(facets[id]??'')),s);
+  const d=s.discover,pageSize=d.pageSize||10,upstreamSize=d.upstreamPageSize||pageSize;
+  const routeCategory=category??facets.category??'';
+  const configuredPattern=routeCategory&&d.pagePatternByCategory?.[routeCategory]||d.pagePattern;
+  const pattern=n=>absolute(configuredPattern.replaceAll('{id}',encodeURIComponent(routeCategory)).replaceAll('{page}',String(n)).replace(/\{([^{}]+)\}/g,(_,id)=>encodeURIComponent(facets[id]??'')),s);
  async function upstream(n){
   const cacheKey=JSON.stringify(['upstream',s.id,category,n,facets]);const hit=cached(discoverCache,cacheKey);if(hit)return hit;
-  const url=allowed(pattern(n),s),$=d.needsBrowser?cheerio.load(d.browserNavigation?await pageHTML(s,url):await searchHTML(s,url,{method:'GET'})):await document(url,s);
+  const url=allowed(pattern(n),s);
+  let $, fallbackUsed=false;
+  try{
+   if(d.preferFallback&&d.fallback){
+    $=await document(allowed(absolute(d.fallback.url||'/',s),s),s);
+    fallbackUsed=true;
+   }else $=d.needsBrowser?cheerio.load(d.browserNavigation?await pageHTML(s,url):await searchHTML(s,url,{method:'GET'})):await document(url,s);
+  }catch(error){
+   if(!d.fallback){const staleBatch=stale(discoverCache,cacheKey);if(staleBatch)return {...staleBatch,stale:true};throw error;}
+   try{$=await document(allowed(absolute(d.fallback.url||'/',s),s),s);fallbackUsed=true;}
+   catch(fallbackError){const staleBatch=stale(discoverCache,cacheKey);if(staleBatch)return {...staleBatch,stale:true};throw fallbackError;}
+  }
+  const rules=fallbackUsed&&d.fallback.rules?d.fallback.rules:d.rules;
   const items=[],seen=new Set();
-  $(d.rules.list).each((_,el)=>{const name=rule($,el,d.rules.name),href=rule($,el,d.rules.url);if(!name||!href)return;const url=absolute(href,s);if(seen.has(url))return;seen.add(url);const item={name,url,cover:absolute(rule($,el,d.rules.cover),s)};for(const field of ['imprint','author','status','updated'])if(d.rules[field])item[field]=discoverField($,el,d.rules[field]);items.push(item);});
-  const hasNextPage=items.length>0&&$('a[href]').toArray().some(el=>absolute($(el).attr('href'),s)===pattern(n+1));
-  return remember(discoverCache,cacheKey,{items,hasNextPage},60000);
+  $(rules.list).each((_,el)=>{const name=rule($,el,rules.name),href=rule($,el,rules.url);if(!name||!href)return;const url=absolute(href,s);if(seen.has(url))return;seen.add(url);const item={name,url,cover:absolute(rule($,el,rules.cover),s)};for(const field of ['imprint','author','status','updated'])if(rules[field])item[field]=discoverField($,el,rules[field]);items.push(item);});
+  if(fallbackUsed&&d.fallback.genericNovelLinks){$('a[href^="/novel/"]').each((_,el)=>{const href=$(el).attr('href')||'',match=href.match(/^\/novel\/\d+(?:\.html)?$/);if(!match)return;const context=$(el).closest('.bookbox,.mind-book,.book-info,.itemInfo');const contextual=context.find('.bookname,.book-name,.book-title').first().text().replace(/\s+/g,' ').trim();const raw=$(el).text().replace(/\s+/g,' ').trim();const name=contextual||$(el).attr('title')||$(el).attr('aria-label')||raw||$(el).find('img').attr('alt')||'';if(!name||/^(立即阅读|开始阅读|阅读)$/.test(name))return;const url=absolute(href,s);if(seen.has(url))return;seen.add(url);items.push({name,url,cover:fallbackCoverUrl(s,d.fallback,href,context)});});}
+   if(d.resolveMetadataFields?.length){let cursor=0;await Promise.all(Array.from({length:Math.min(4,items.length)},async()=>{while(cursor<items.length){const item=items[cursor++];try{const metadata=(await detail(s,item.url)).data;for(const field of d.resolveMetadataFields){if(metadata[field])item[field]=metadata[field];}if(!item.cover&&metadata.cover)item.cover=metadata.cover;}catch{}}}));}
+   const rawItems=items.slice(),filteredItems=applyDiscoverFacets(rawItems,facets),hasNextPage=!fallbackUsed&&rawItems.length>0&&$('a[href]').toArray().some(el=>absolute($(el).attr('href'),s)===pattern(n+1));
+   return remember(discoverCache,cacheKey,{items:filteredItems,hasNextPage,fallback:fallbackUsed},60000);
  }
- const offset=(page-1)*pageSize;let upstreamPage=Math.floor(offset/upstreamSize)+1,skip=offset%upstreamSize,hasNextPage=false;const items=[];
+ const offset=(page-1)*pageSize,firstBatch=await upstream(1);
+ if(firstBatch.fallback){
+  const items=firstBatch.items.slice(offset,offset+pageSize).map(item=>({...item})),hasNextPage=offset+items.length<firstBatch.items.length;
+  if(d.resolveCovers){let cursor=0;await Promise.all(Array.from({length:Math.min(4,items.length)},async()=>{while(cursor<items.length){const item=items[cursor++];if(item.cover)continue;try{const metadata=(await detail(s,item.url)).data;item.cover=metadata.cover;item.category=metadata.category;}catch{}}}));}
+  return remember(discoverCache,key,{items,hasNextPage,fallback:true},60000);
+ }
+ let upstreamPage=Math.floor(offset/upstreamSize)+1,skip=offset%upstreamSize,hasNextPage=false,fallback=false;const items=[];
  while(items.length<pageSize){
-  const batch=await upstream(upstreamPage),take=batch.items.slice(skip,skip+pageSize-items.length);items.push(...take.map(item=>({...item})));
+  const batch=await upstream(upstreamPage),take=batch.items.slice(skip,skip+pageSize-items.length);fallback ||= !!batch.fallback;items.push(...take.map(item=>({...item})));
   hasNextPage=skip+take.length<batch.items.length||batch.hasNextPage;
   if(items.length===pageSize||!batch.hasNextPage)break;
   upstreamPage++;skip=0;
@@ -124,7 +305,7 @@ async function discover(s,category,page,facets={}){
   let cursor=0;
   await Promise.all(Array.from({length:Math.min(4,items.length)},async()=>{while(cursor<items.length){const item=items[cursor++];if(item.cover)continue;try{const metadata=(await detail(s,item.url)).data;item.cover=metadata.cover;item.category=metadata.category;}catch{ /* The client keeps its placeholder when detail metadata is unavailable. */ }}}));
  }
- return remember(discoverCache,key,{items,hasNextPage},60000);
+ return remember(discoverCache,key,{items,hasNextPage,fallback},60000);
 }
 async function chapter(s,url) {
  checkDeadline();
@@ -134,10 +315,10 @@ async function chapter(s,url) {
  const title=s.content.title?rule($,$.root(),s.content.title):$('h1').first().text().trim();
  if(s.content.decodeBase64Calls)container.find('script').each((_,el)=>{const html=[...$(el).text().matchAll(/qsbs\.bb\(\s*['"]([A-Za-z0-9+/=]+)['"]\s*\)/g)].map(m=>Buffer.from(m[1],'base64').toString('utf8')).join('');if(html)$(el).replaceWith(html);});
  if(s.content.removeSelectors)container.find(s.content.removeSelectors).remove();
- container.find('script,style,ins,iframe').remove(); container.find('br').replaceWith('\n');
+ container.find('script,style,ins,iframe,noscript,form,button').remove(); container.find('br').replaceWith('\n');
  container.find('p,div').each((_,el)=>{$(el).prepend('\n').append('\n');});
  const filters=s.content.removeLinesMatching.map(v=>new RegExp(v,'i'));
- const paragraphs=container.text().split(/\r?\n/).map(v=>v.trim()).filter(v=>v&&!filters.some(re=>re.test(v)));
+ const paragraphs=container.text().replace(/\u0000/g,'').split(/\r?\n/).map(v=>v.trim()).filter(v=>v&&!filters.some(re=>re.test(v)));
  if(!paragraphs.length) throw new Error('正文容器内没有有效内容');
  if(/沒[有无]可閱讀的章節|没有可阅读的章节|审[核查]未通过|審[核查]未通過|需要足[夠够]的[權权]限/.test(paragraphs.join('')))throw new Error('上游暂不提供本章节：正文为权限或审核提示');
  return {title,paragraphs,content:paragraphs.join('\n\n')};
@@ -155,15 +336,15 @@ function chapterPosition(chapters,index,title){
 }
 async function resolveChapter(s,url,params){
  const key=JSON.stringify([s.id,url,params.bookTitle,params.chapterIndex,params.chapterTitle]);
- const hit=cached(chapterCache,key);if(hit)return hit;
+ const hit=cached(chapterCache,key),staleChapter=stale(chapterCache,key);if(hit)return hit;
  const controller=new AbortController(),deadline=Date.now()+28000;const timer=setTimeout(()=>controller.abort(),28000);
  let originalError='请求超时',errors=[];
  const operation=requestContext.run({signal:controller.signal,deadline},async()=>{
   try{return remember(chapterCache,key,{...await chapter(s,url),source:s.id,sourceName:s.name,url});}
-  catch(e){originalError=e.message;errors.push({source:s.id,message:e.message});}
+  catch(e){originalError=e.message;errors.push({source:s.id,message:e.message});if(staleChapter)return {...staleChapter,stale:true};}
   if(!params.bookTitle){const e=new Error(originalError);e.errors=errors;throw e;}
   const query=shortTitle(params.bookTitle);
-  for(const alternative of sources.filter(other=>other.id!==s.id).slice(0,3)){
+  for(const alternative of sources.filter(other=>other.id!==s.id&&(other.kind||'novel')===(s.kind||'novel')).slice(0,3)){
    checkDeadline();
    try{
     const results=await search(alternative,query);checkDeadline();
@@ -187,49 +368,82 @@ async function resolveChapter(s,url,params){
  try{return await Promise.race([operation,new Promise((_,reject)=>controller.signal.addEventListener('abort',()=>{const e=new Error('所有书源都找不到可读章节：自动换源超时');e.originalError=originalError;e.errors=[...errors,{source:'fallback',message:'总耗时达到 28 秒上限'}];reject(e);},{once:true}))]);}
  finally{clearTimeout(timer);}
 }
-function json(res,status,value){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(value));}
+function json(res,status,value){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(value));}
+function publicSource({id,name,lang,baseUrl,search,discover,kind,custom}){return {id,name,lang,baseUrl,kind:kind||'novel',custom:!!custom,searchSupported:!search?.unsupported,discoverCategories:discover?.categories||[],discover:{facets:discover?.facets||[]},health:sourceHealthSnapshot()[id]};}
+function refreshSources(){sources=[...bundledSources,...customSources];}
+async function testSourceConfig(source){
+ const errors=validateSource(source);if(errors.length)throw new Error(errors.join('；'));
+ await request(absolute('/',source),{direct:!!source.direct,headers:source.headers||{}});
+ return {ok:true,message:'书源地址可访问，配置结构有效'};
+}
 function createServer(){
 return http.createServer(async(req,res)=>{
+ const requestId=crypto.randomUUID();res.setHeader('X-Request-Id',requestId);
  try {
  const u=new URL(req.url,'http://127.0.0.1'); const q=u.searchParams;
- if(u.pathname==='/api/sources') return json(res,200,sources.map(({id,name,lang,baseUrl,search,discover,kind})=>({id,name,lang,baseUrl,kind:kind||'novel',searchSupported:!search.unsupported,discoverCategories:discover?.categories||[],discover:{facets:discover?.facets||[]}})));
+ if(u.pathname==='/api/local/import'){
+  if(req.method!=='POST')return json(res,405,{error:'本地导入只支持 POST'});
+  const payload=JSON.parse((await readRequestBody(req)).toString('utf8'));return json(res,200,await importLocalBook(payload));
+ }
+  if(u.pathname==='/api/sources/test'){
+   if(req.method!=='POST')return json(res,405,{error:'书源测试只支持 POST'});
+   const source=JSON.parse((await readRequestBody(req)).toString('utf8'));return json(res,200,await testSourceConfig(source));
+  }
+  if(u.pathname==='/api/sources/custom'){
+   if(req.method==='GET')return json(res,200,customSources.map(publicSource));
+   if(req.method==='POST'){
+    const source={...JSON.parse((await readRequestBody(req)).toString('utf8')),custom:true};
+    if(!/^custom-[a-z0-9_-]{2,48}$/i.test(String(source.id||'')))return json(res,400,{error:'自定义书源 id 必须以 custom- 开头，只能包含字母、数字、下划线和短横线'});
+    const errors=validateSource(source);if(errors.length)return json(res,400,{error:errors.join('；')});
+    if(bundledSources.some(item=>item.id===source.id))return json(res,409,{error:'书源 id 与内置书源重复'});
+    const existing=customSources.findIndex(item=>item.id===source.id);if(existing>=0)customSources.splice(existing,1);customSources.push(source);writeCustomSources();refreshSources();sourceHealth.delete(source.id);return json(res,200,publicSource(source));
+   }
+   if(req.method==='DELETE'){
+    const id=q.get('id');const before=customSources.length;customSources=customSources.filter(source=>source.id!==id);if(customSources.length===before)return json(res,404,{error:'找不到这个自定义书源'});writeCustomSources();refreshSources();sourceHealth.delete(id);return json(res,200,{ok:true});
+   }
+   return json(res,405,{error:'书源管理只支持 GET、POST、DELETE'});
+  }
+ if(u.pathname==='/api/health') return json(res,200,{status:'ok',time:new Date().toISOString(),sources:sourceHealthSnapshot(),cache:cacheSnapshot()});
+  if(u.pathname==='/api/sources') return json(res,200,sources.map(publicSource));
  if(u.pathname==='/api/discover'){
   const page=q.get('page')??'1';if(!/^[1-9][0-9]*$/.test(page)||!Number.isSafeInteger(Number(page)))return json(res,400,{error:'page 必须为从 1 开始的整数'});
+  if(Number(page)>500)return json(res,400,{error:'page 不能超过 500'});
   const s=sources.find(s=>s.id===q.get('source'));if(!s?.discover)return json(res,400,{error:'该书源不支持发现或书源不存在'});
   const category=q.get('category'),legacy=s.discover.categories?.find(c=>String(c.id)===category),facets={};
   if(category&&!legacy)return json(res,400,{error:'未知分类'});
   if(s.discover.facets?.length){
    for(const facet of s.discover.facets){const value=String(q.get(facet.id)??legacy?.facets?.[facet.id]??facet.default),values=facet.multiple?value.split(facet.separator||'-'):[value];if(!values.every(v=>facet.options.some(option=>String(option.value)===v))||(values.length>1&&values.includes(String(facet.default))))return json(res,400,{error:'未知筛选值：'+facet.id});facets[facet.id]=facet.multiple?facet.options.map(option=>String(option.value)).filter(v=>values.includes(v)).join(facet.separator||'-'):value;}
   }else if(!legacy)return json(res,400,{error:'未知分类'});
-  return json(res,200,await discover(s,s.discover.facets?.length?null:category,Number(page),facets));
+  const discoverKey=JSON.stringify([s.id,category,Number(page),facets]);
+  return json(res,200,await trackedSource(s,'discover',()=>dedupeOperation('discover:'+discoverKey,()=>discover(s,s.discover.facets?.length?null:category,Number(page),facets))));
  }
  if(u.pathname==='/api/search') {
-  const key=q.get('q')?.trim(); if(!key) return json(res,400,{error:'请输入书名'});
+  const key=q.get('q')?.trim(); if(!key) return json(res,400,{error:'请输入书名'}); if([...key].length>100)return json(res,400,{error:'搜索关键词不能超过 100 个字符'});
   const selected=sources.filter(s=>!q.get('source')||s.id===q.get('source')); if(!selected.length) return json(res,400,{error:'未知书源'});
   const results=[],errors=[];
-  await Promise.all(selected.map(async s=>{try{results.push(...await search(s,key));}catch(e){errors.push({source:s.id,message:e.message});}}));
+  await Promise.all(selected.map(async s=>{try{results.push(...await trackedSource(s,'search',()=>dedupeOperation('search:'+s.id+':'+key,()=>search(s,key))));}catch(e){errors.push({source:s.id,message:e.message});}}));
   return json(res,200,{results,errors});
  }
  if(u.pathname==='/api/image') {
-  const target=q.get('url'); const s=sources.find(s=>{try{return new URL(target).hostname===new URL(s.baseUrl).hostname;}catch{return false;}});
+  const target=q.get('url'); const s=sources.find(s=>{try{imageAllowed(target,s);return true;}catch{return false;}});
   if(!s) return json(res,400,{error:'只允许代理已配置书源的图片'});
-  const url=allowed(target,s);
-  const result=s.needsBrowserForImage||s.discover?.needsBrowser?await browserImage(url):await request(url,{direct:!!s.direct,headers:{...s.headers,Referer:s.baseUrl+'/'}});
-  if(!result.type.startsWith('image/')) throw new Error('上游未返回图片');
-  res.writeHead(200,{'Content-Type':result.type,'Cache-Control':'public, max-age=3600'});return res.end(result.buffer);
+  const url=imageAllowed(target,s),referer=s.baseUrl+'/';
+  const result=await trackedSource(s,'image',async()=>{const image=s.needsBrowserForImage||s.discover?.needsBrowser?await browserImage(url,referer):await request(url,{direct:!!s.direct,headers:{...s.headers,Referer:referer}});if(!isImageBuffer(image.buffer))throw new Error('上游未返回图片');return image;});
+  return sendImage(res,result.buffer,result.type);
  }
  if(['/api/book','/api/detail','/api/catalog','/api/chapter','/api/content'].includes(u.pathname)){
   const s=sources.find(s=>s.id===q.get('source'));if(!s)return json(res,400,{error:'需要有效 source'});
   let url=q.get('url');const id=q.get('id');if(!url&&id&&/^[0-9]+$/.test(id))url=absolute((s.detail.url||'/book/{{id}}/').replaceAll('{{id}}',id),s);if(!url)return json(res,400,{error:'需要有效 url 或书籍 id'});
-  if(u.pathname==='/api/detail')return json(res,200,(await detail(s,url)).data);
-  if(['/api/book','/api/catalog'].includes(u.pathname)){const data=await book(s,url);return json(res,200,u.pathname==='/api/catalog'?{source:s.id,url:data.url,chapters:data.chapters}:data);}
+  if(u.pathname==='/api/detail')return json(res,200,(await trackedSource(s,'detail',()=>dedupeOperation('detail:'+s.id+':'+url,()=>detail(s,url)))).data);
+  if(['/api/book','/api/catalog'].includes(u.pathname)){const data=await trackedSource(s,u.pathname==='/api/catalog'?'catalog':'book',()=>dedupeOperation('book:'+s.id+':'+url,()=>u.pathname==='/api/catalog'?book(s,url):bookWithFallback(s,url,q.get('bookTitle')||'')));return json(res,200,u.pathname==='/api/catalog'?{source:s.id,url:data.url,chapters:data.chapters}:data);}
   const index=q.get('chapterIndex');if(index!==null&&!/^[0-9]+$/.test(index))return json(res,400,{error:'chapterIndex 必须为非负整数'});
-  return json(res,200,await resolveChapter(s,url,{bookTitle:q.get('bookTitle'),chapterTitle:q.get('chapterTitle')||'',chapterIndex:index===null?undefined:Number(index)}));
+  const contentParams={bookTitle:q.get('bookTitle'),chapterTitle:q.get('chapterTitle')||'',chapterIndex:index===null?undefined:Number(index)};
+  return json(res,200,await trackedSource(s,'content',()=>dedupeOperation('content:'+JSON.stringify([s.id,url,contentParams]),()=>resolveChapter(s,url,contentParams))));
  }
  const files={'/':'index.html','/app.js':'app.js','/style.css':'style.css'};const file=files[u.pathname];
  if(!file)return json(res,404,{error:'未找到页面'});
- res.writeHead(200,{'Content-Type':file.endsWith('.js')?'text/javascript; charset=utf-8':file.endsWith('.css')?'text/css; charset=utf-8':'text/html; charset=utf-8'}); fs.createReadStream(path.join(__dirname,'public',file)).pipe(res);
- }catch(e){json(res,502,{error:e.message,...(e.originalError?{originalError:e.originalError}:{}),...(e.errors?{errors:e.errors}:{})});}
+ res.writeHead(200,{'Content-Type':file.endsWith('.js')?'text/javascript; charset=utf-8':file.endsWith('.css')?'text/css; charset=utf-8':'text/html; charset=utf-8','Cache-Control':'no-cache'}); fs.createReadStream(path.join(__dirname,'public',file)).pipe(res);
+ }catch(e){console.error(`[${requestId}] ${req.method} ${req.url}`,e);json(res,502,{error:e.message||'服务端请求失败',requestId,...(e.originalError?{originalError:e.originalError}:{}),...(e.errors?{errors:e.errors}:{})});}
 });
 }
 function startServer(port=3000){

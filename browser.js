@@ -5,6 +5,14 @@ const net = require('node:net');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 let instance, starting, idleTimer, active = 0, headed = false;
+// The reader must stay inside its Electron window. A headed browser is useful
+// for diagnosing an upstream challenge, but it should never appear during
+// ordinary use. Enable it explicitly for troubleshooting only.
+// Cloudflare may require a real browser window for a challenge. Keep that
+// compatibility fallback enabled, but launch it minimized and off-screen so
+// it never interrupts the reader. Set SHIYE_ALLOW_HEADED_BROWSER=0 to disable
+// the fallback completely when diagnosing source failures.
+const allowHeadedBrowser = process.env.SHIYE_ALLOW_HEADED_BROWSER !== '0';
 const profiles = new Set();
 // Windows stores the user's HTTPS handler in the registry. Prefer it over a
 // hard-coded path, but only when it is a Chromium build: Firefox and friends
@@ -118,7 +126,7 @@ async function browser() {
   }
   const executable=findBrowser(),profile=process.env.SHIYE_BROWSER_PROFILE||path.join(process.env.LOCALAPPDATA||path.join(os.homedir(),'AppData','Local'),'shiye','edge-profile');fs.mkdirSync(profile,{recursive:true});
   const port=await freePort();
-  const child=spawn(executable,[...(headed?['--window-position=-32000,-32000','--window-size=1280,900']:['--headless=new']),'--disable-blink-features=AutomationControlled','--remote-debugging-port='+port,'--remote-debugging-address=127.0.0.1','--user-data-dir='+profile,'--no-first-run','--no-default-browser-check','about:blank'],{windowsHide:true,stdio:'ignore'});
+  const child=spawn(executable,[...(headed?['--start-minimized','--window-position=-32000,-32000','--window-size=1,1']:['--headless=new']),'--disable-blink-features=AutomationControlled','--remote-debugging-port='+port,'--remote-debugging-address=127.0.0.1','--user-data-dir='+profile,'--no-first-run','--no-default-browser-check','about:blank'],{windowsHide:true,stdio:'ignore'});
   const state={child,profile,port,headed,cdp:null};instance=state;
   console.log('[browser] started pid='+child.pid+' '+path.basename(executable));
   // Edge's launcher may exit successfully while its browser/CDP stays alive.
@@ -185,18 +193,18 @@ async function searchHTML(s,url,options) {
  } finally {
   clearTimeout(timer);
   if(targetId&&state?.cdp&&state===instance)state.cdp.send('Target.closeTarget',{targetId}).catch(()=>{});
-  active--;if(!active)idleTimer=setTimeout(()=>{closeBrowser().catch(console.error);},60000).unref();
+  active--;if(!active)idleTimer=setTimeout(()=>{closeBrowser().catch(console.error);},300000).unref();
  }
 }
 // Wenku pages may require a document navigation to complete their challenge.
 // Keep this separate from search fetches and the shared image page.
 async function pageHTML(s,url){
  active++;clearTimeout(idleTimer);
- let state,targetId;const deadline=Date.now()+210000;
+ let state,targetId;const deadline=Date.now()+120000;
  try{
   for(let mode=0;mode<2;mode++){
-  state=await imageDeadline(browser(),deadline,'浏览器文库页加载超时（210 秒）');
-  const cdp=state.cdp,command=(method,params,sessionId)=>imageDeadline(cdp.send(method,params,sessionId),deadline,'浏览器文库页加载超时（210 秒）');
+  state=await imageDeadline(browser(),deadline,'浏览器文库页加载超时（120 秒）');
+  const cdp=state.cdp,command=(method,params,sessionId)=>imageDeadline(cdp.send(method,params,sessionId),deadline,'浏览器文库页加载超时（120 秒）');
   ({targetId}=await command('Target.createTarget',{url:'about:blank'}));
   const {sessionId}=await command('Target.attachToTarget',{targetId,flatten:true});
   const send=(method,params)=>command(method,params,sessionId);
@@ -207,31 +215,34 @@ async function pageHTML(s,url){
   await send('Network.setExtraHTTPHeaders',{headers:s.headers||{}});
   if(s.search?.blockedUrls?.length)await send('Network.setBlockedURLs',{urls:s.search.blockedUrls});
   await send('Page.navigate',{url});let reloads=0,nextReload=0,gesture=false;
-  await new Promise(resolve=>setTimeout(resolve,8000));
+  await new Promise(resolve=>setTimeout(resolve,5000));
   for(;;){
-   if(Date.now()>=deadline)throw new Error('浏览器文库页加载超时（210 秒）');
+   if(Date.now()>=deadline)throw new Error('浏览器文库页加载超时（120 秒）');
    const response=await send('Runtime.evaluate',{expression:`({ready:location.origin===${JSON.stringify(new URL(s.baseUrl).origin)}&&document.readyState!=='loading',title:document.title,challenge:!!document.querySelector('#challenge-running,#challenge-stage'),hasBooks:!!document.querySelector(${JSON.stringify(s.discover.readySelector||s.discover.rules.list)}),emptyContainer:${s.discover.emptySelector?'!!document.querySelector('+JSON.stringify(s.discover.emptySelector)+')':'false'},metadataCount:(document.body?.innerText.match(new RegExp(${JSON.stringify(s.discover.readyTextPattern||'(?!)')},'g'))||[]).length,empty:${JSON.stringify(s.discover.emptyPattern||'没有找到|暂无相关|没有符合|无符合')},text:document.body?.innerText||'',html:document.documentElement.outerHTML})`,returnByValue:true});
    const value=response.result.value;
    const challenge=value?.challenge||/Just a moment|Attention Required|Access denied|请稍候|正在验证|403 Forbidden/i.test(value?.title||'');
    if(value?.ready&&!challenge&&new RegExp(s.discover.titlePattern||'.').test(value.title)&&(value.hasBooks||value.emptyContainer||value.metadataCount>0||new RegExp(value.empty).test(value.text)))return value.html;
    if(!gesture){await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:178,y:192});await send('Input.dispatchMouseEvent',{type:'mouseWheel',x:178,y:192,deltaX:0,deltaY:300});gesture=true;nextReload=Date.now()+[6000,10000,15000,15000][reloads];}
    if(Date.now()>=nextReload){
-    if(reloads===3)break;
+    if(reloads>=(state.headed?3:1))break;
     await send('Page.reload',{ignoreCache:true});reloads++;
     console.log('[browser] wenku reload='+reloads+' mode='+(state.headed?'headed':'headless')+' title='+value?.title);
-    gesture=false;await new Promise(resolve=>setTimeout(resolve,8000));
+    gesture=false;await new Promise(resolve=>setTimeout(resolve,5000));
    }
    await new Promise(resolve=>setTimeout(resolve,200));
   }
   await command('Target.closeTarget',{targetId});targetId=null;
-  if(state.headed)break;
+   if(state.headed || !allowHeadedBrowser || s.discover?.noHeadedFallback)break;
   console.log('[browser] wenku challenge persists; retrying headed with persistent profile');
-  await closeBrowser();headed=true;
+  await closeBrowser();
+  // This branch is opt-in and exists only for troubleshooting upstream sites.
+  // The normal desktop application remains headless.
+  headed=true;
   }
   throw new Error('文库页安全验证未通过：持久化 profile、三次重载及有头回退均未获取到书单');
  }finally{
   if(targetId&&state?.cdp&&state===instance)state.cdp.send('Target.closeTarget',{targetId}).catch(()=>{});
-  active--;if(!active)idleTimer=setTimeout(()=>{closeBrowser().catch(console.error);},60000).unref();
+  active--;if(!active)idleTimer=setTimeout(()=>{closeBrowser().catch(console.error);},300000).unref();
  }
 }
 // Image requests share a same-origin page as well as the existing browser/CDP.
@@ -240,9 +251,10 @@ function imageDeadline(promise,deadline,message='浏览器取图超时（最多 
  let timer;
  return Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(message)),Math.max(1,deadline-Date.now()));})]).finally(()=>clearTimeout(timer));
 }
-async function imagePage(state,origin){
+async function imagePage(state,origin,referer){
  state.imagePages ||= new Map();
- if(state.imagePages.has(origin))return state.imagePages.get(origin);
+ const key=origin+'\n'+(referer||origin+'/');
+ if(state.imagePages.has(key))return state.imagePages.get(key);
  const ready=(async()=>{
   let targetId;
   const deadline=Date.now()+10000;
@@ -253,7 +265,7 @@ async function imagePage(state,origin){
    const send=(method,params)=>command(method,params,sessionId);
    await send('Page.enable');await send('Network.enable');
    await send('Network.setUserAgentOverride',{userAgent:state.ua,acceptLanguage:'zh-CN,zh;q=0.9'});
-   await send('Network.setExtraHTTPHeaders',{headers:{Referer:origin+'/'}});
+   await send('Network.setExtraHTTPHeaders',{headers:{Referer:referer||origin+'/'}});
    await send('Network.setBlockedURLs',{urls:['*://hm.baidu.com/*']});
    await send('Page.navigate',{url:origin+'/'});
    for(;;){
@@ -263,27 +275,27 @@ async function imagePage(state,origin){
    }
   }catch(error){
    if(targetId)state.cdp.send('Target.closeTarget',{targetId}).catch(()=>{});
-   state.imagePages.delete(origin);throw error;
+   state.imagePages.delete(key);throw error;
   }
  })();
- state.imagePages.set(origin,ready);return ready;
+ state.imagePages.set(key,ready);return ready;
 }
-async function fetchImageBuffer(url){
+async function fetchImageBuffer(url,referer){
  const target=new URL(url);
  if(!['https:','http:'].includes(target.protocol))throw new Error('图片 URL 协议无效');
  active++;clearTimeout(idleTimer);
  const deadline=Date.now()+25000;
  try{
   const state=await imageDeadline(browser(),deadline);
-  const page=await imageDeadline(imagePage(state,target.origin),deadline);
-  const expression=`(async()=>{const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),10000);try{const response=await fetch(${JSON.stringify(target.href)},{credentials:'include',referrer:${JSON.stringify(target.origin+'/')},signal:controller.signal});if(!response.ok)throw new Error('上游 HTTP '+response.status);const contentType=response.headers.get('content-type')||'';if(!contentType.toLowerCase().startsWith('image/'))throw new Error('上游未返回图片');const bytes=new Uint8Array(await response.arrayBuffer());if(!bytes.length)throw new Error('上游返回空图片');let binary='';for(let i=0;i<bytes.length;i+=32768)binary+=String.fromCharCode(...bytes.subarray(i,i+32768));return {base64:btoa(binary),contentType};}finally{clearTimeout(timer);}})()`;
+  const page=await imageDeadline(imagePage(state,target.origin,referer),deadline);
+  const expression=`(async()=>{const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),10000);try{const response=await fetch(${JSON.stringify(target.href)},{credentials:'include',referrer:${JSON.stringify(referer||target.origin+'/')},signal:controller.signal});if(!response.ok)throw new Error('上游 HTTP '+response.status);const contentType=response.headers.get('content-type')||'';if(!contentType.toLowerCase().startsWith('image/'))throw new Error('上游未返回图片');const bytes=new Uint8Array(await response.arrayBuffer());if(!bytes.length)throw new Error('上游返回空图片');let binary='';for(let i=0;i<bytes.length;i+=32768)binary+=String.fromCharCode(...bytes.subarray(i,i+32768));return {base64:btoa(binary),contentType};}finally{clearTimeout(timer);}})()`;
   const result=await imageDeadline(state.cdp.send('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true},page.sessionId),deadline);
   if(result.exceptionDetails)throw new Error(result.exceptionDetails.exception?.description?.split('\n')[0]||result.exceptionDetails.text);
   const data=result.result.value;
   if(!data?.base64||!data.contentType?.toLowerCase().startsWith('image/'))throw new Error('浏览器未返回有效图片');
   return {buffer:Buffer.from(data.base64,'base64'),contentType:data.contentType};
  }finally{
-  active--;if(!active)idleTimer=setTimeout(()=>{closeBrowser().catch(console.error);},60000).unref();
+  active--;if(!active)idleTimer=setTimeout(()=>{closeBrowser().catch(console.error);},300000).unref();
  }
 }
 process.once('exit',()=>{closeOnExit();for(const dir of profiles)cleanProfile(dir);});

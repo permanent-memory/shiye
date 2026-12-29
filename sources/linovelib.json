@@ -18,6 +18,18 @@
     },
     "body": "searchkey={{key}}",
     "needsBrowser": true,
+    "preferFallback": true,
+    "fallback": {
+      "url": "/",
+      "coverPattern": "/files/article/image/{bucket}/{id}/{id}s.jpg",
+      "rules": {
+        "list": ".mind-book",
+        "name": ".bookname a@text",
+        "url": ".bookname a@href",
+        "author": ".author@text"
+      },
+      "genericNovelLinks": true
+    },
     "blockedUrls": [
       "*://hm.baidu.com/*"
     ],
@@ -26,11 +38,13 @@
   "discover": {
     "needsBrowser": true,
     "browserNavigation": true,
+    "noHeadedFallback": true,
+    "preferFallback": true,
     "readySelector": ".store_collist .bookbox",
     "emptySelector": ".store_collist",
     "titlePattern": "轻小说文库",
     "readyTextPattern": "[^|\\n]+\\|[^|\\n]+\\|[^|\\n]+\\|\\s*\\d{4}-\\d{2}-\\d{2}",
-    "pageSize": 20,
+    "pageSize": 30,
     "upstreamPageSize": 30,
     "pagePattern": "/wenku/{sort}_{theme}_{progress}_{anime}_{region}_{imprint}_0_{words}_{page}_{updated}.html",
     "categories": [
@@ -634,8 +648,59 @@
             "label": "一月内"
           }
         ]
+      },
+      {
+        "id": "status",
+        "name": "连载状态",
+        "default": "0",
+        "options": [
+          {
+            "value": "0",
+            "label": "全部"
+          },
+          {
+            "value": "1",
+            "label": "连载中"
+          },
+          {
+            "value": "2",
+            "label": "已完结"
+          }
+        ]
+      },
+      {
+        "id": "displaySort",
+        "name": "页面排序",
+        "default": "0",
+        "options": [
+          {
+            "value": "0",
+            "label": "书源默认"
+          },
+          {
+            "value": "1",
+            "label": "书名排序"
+          },
+          {
+            "value": "2",
+            "label": "作者排序"
+          }
+        ]
       }
-    ]
+    ],
+    "fallback": {
+      "url": "/",
+      "genericNovelLinks": true,
+      "coverPattern": "/files/article/image/{bucket}/{id}/{id}s.jpg",
+      "rules": {
+        "list": ".mind-book",
+        "name": ".bookname a@text",
+        "url": ".bookname a@href",
+        "cover": ".imgbox img@data-original",
+        "author": ".author@text",
+        "imprint": ".updatenum@text"
+      }
+    }
   },
   "detail": {
     "catalogUrl": "/novel/{{id}}/catalog",
@@ -661,5 +726,8 @@
     "removeLinesMatching": [],
     "unavailable": ".center-note"
   },
-  "kind": "light"
+  "kind": "light",
+  "imageHosts": [
+    "readpai.com"
+  ]
 }

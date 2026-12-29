@@ -1,0 +1,129 @@
+{
+  "id": "qingjuan",
+  "kind": "light",
+  "name": "轻卷 · 轻小说",
+  "lang": "zh-CN",
+  "baseUrl": "https://qingjuan.cc",
+  "bookIdPattern": "/book/(\\d+)/",
+  "search": {
+    "url": "/books/?kw={{key}}",
+    "method": "GET",
+    "rules": {
+      "list": ".grid .item",
+      "name": "h3 a@text",
+      "url": "h3 a@href",
+      "author": ".au@text"
+    }
+  },
+  "detail": {
+    "url": "/book/{{id}}/",
+    "catalogUrl": "/book/{{id}}/",
+    "rules": {
+      "name": ".booktitle@text",
+      "cover": ".cover img@src",
+      "author": ".tag.author@text",
+      "intro": ".intro@text",
+      "category": ".metas .tag.blue@text",
+      "status": ".metas .tag.green@text",
+      "updateTime": ".metas .tag:not(.blue):not(.green):not(.author):not(.score)@text"
+    }
+  },
+  "catalog": {
+    "list": ".chlist li",
+    "name": "a@text",
+    "url": "a@href",
+    "sortBy": "chapterNumber"
+  },
+  "content": {
+    "container": ".article",
+    "title": ".ct@text",
+    "removeSelectors": "script, style, nav, .cmeta, .chapter-actions, .chapter-navigation, .ad, .ads",
+    "removeLinesMatching": [
+      "轻卷",
+      "qingjuan\\.cc",
+      "请勿转载",
+      "版权归作者所有"
+    ]
+  },
+  "discover": {
+    "categories": [
+      { "id": "all", "name": "全部作品" },
+      { "id": "电击文库", "name": "电击文库" },
+      { "id": "角川文库", "name": "角川文库" },
+      { "id": "富士见文库", "name": "富士见文库" },
+      { "id": "MF文库J", "name": "MF文库J" },
+      { "id": "集英社", "name": "集英社" },
+      { "id": "讲谈社", "name": "讲谈社" },
+      { "id": "Fami通文库", "name": "Fami通文库" },
+      { "id": "GA文库", "name": "GA文库" },
+      { "id": "小学馆", "name": "小学馆" },
+      { "id": "HJ文库", "name": "HJ文库" },
+      { "id": "少女文库", "name": "少女文库" },
+      { "id": "一迅社", "name": "一迅社" },
+      { "id": "游戏剧本", "name": "游戏剧本" },
+      { "id": "其他文库", "name": "其他文库" },
+      { "id": "end", "name": "已完结" }
+    ],
+    "pagePattern": "/books/cate/{category}/page/{page}/",
+    "pagePatternByCategory": {
+      "all": "/books/page/{page}/",
+      "end": "/books/end/page/{page}/"
+    },
+    "pageSize": 30,
+    "upstreamPageSize": 24,
+    "facets": [
+      {
+        "id": "category",
+        "name": "分类",
+        "default": "all",
+        "options": [
+          { "value": "all", "label": "全部作品" },
+          { "value": "电击文库", "label": "电击文库" },
+          { "value": "角川文库", "label": "角川文库" },
+          { "value": "富士见文库", "label": "富士见文库" },
+          { "value": "MF文库J", "label": "MF文库J" },
+          { "value": "集英社", "label": "集英社" },
+          { "value": "讲谈社", "label": "讲谈社" },
+          { "value": "Fami通文库", "label": "Fami通文库" },
+          { "value": "GA文库", "label": "GA文库" },
+          { "value": "小学馆", "label": "小学馆" },
+          { "value": "HJ文库", "label": "HJ文库" },
+          { "value": "少女文库", "label": "少女文库" },
+          { "value": "一迅社", "label": "一迅社" },
+          { "value": "游戏剧本", "label": "游戏剧本" },
+          { "value": "其他文库", "label": "其他文库" },
+          { "value": "end", "label": "已完结" }
+        ]
+      },
+      {
+        "id": "status",
+        "name": "连载状态",
+        "default": "0",
+        "options": [
+          { "value": "0", "label": "全部" },
+          { "value": "1", "label": "连载中" },
+          { "value": "2", "label": "已完结" }
+        ]
+      },
+      {
+        "id": "displaySort",
+        "name": "页面排序",
+        "default": "0",
+        "options": [
+          { "value": "0", "label": "书源默认" },
+          { "value": "1", "label": "书名排序" },
+          { "value": "2", "label": "作者排序" }
+        ]
+      }
+    ],
+    "rules": {
+      "list": ".grid .item",
+      "name": "h3 a@text",
+      "url": "h3 a@href",
+      "cover": ".cv img@src",
+      "author": ".au@text",
+      "status": ".mt .tag.end@text",
+      "imprint": ".mt .tag.blue@text"
+    }
+  }
+}

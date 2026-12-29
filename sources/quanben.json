@@ -1,0 +1,128 @@
+{
+  "id": "quanben",
+  "kind": "novel",
+  "name": "全本小说 · 网文",
+  "lang": "zh-CN",
+  "baseUrl": "https://www.quanben.io",
+  "bookIdPattern": "/n/([^/]+)/",
+  "imageHosts": ["img.c0m.io"],
+  "search": {
+    "url": "/index.php?c=book&a=search&keywords={{key}}",
+    "method": "GET",
+    "rules": {
+      "list": ".list2",
+      "name": "h3 a@text",
+      "url": "h3 a@href",
+      "author": "[itemprop=author]@text"
+    }
+  },
+  "detail": {
+    "url": "/n/{{id}}/",
+    "catalogUrl": "/n/{{id}}/list.html",
+    "rules": {
+      "name": "h1@text",
+      "cover": ".list2 img[itemprop=image]@src",
+      "author": ".list2 [itemprop=author]@text",
+      "intro": ".description@text",
+      "category": ".list2 [itemprop=category]@text",
+      "status": ".list2 p:nth-of-type(3) span@text"
+    }
+  },
+  "catalog": {
+    "list": ".list3 li",
+    "name": "a@text",
+    "url": "a@href",
+    "sortBy": "chapterNumber"
+  },
+  "content": {
+    "container": "#content",
+    "title": "h1.headline@text",
+    "removeSelectors": "script, style, nav, #ad, .list_page, .tool_button, .button",
+    "removeLinesMatching": [
+      "quanben\\.io",
+      "全本小说网",
+      "请收藏本站",
+      "广告"
+    ]
+  },
+  "discover": {
+    "categories": [
+      { "id": "xuanhuan", "name": "玄幻" },
+      { "id": "dushi", "name": "都市" },
+      { "id": "yanqing", "name": "言情" },
+      { "id": "chuanyue", "name": "穿越" },
+      { "id": "qingchun", "name": "青春" },
+      { "id": "xianxia", "name": "仙侠" },
+      { "id": "lingyi", "name": "灵异" },
+      { "id": "xuanyi", "name": "悬疑" },
+      { "id": "lishi", "name": "历史" },
+      { "id": "junshi", "name": "军事" },
+      { "id": "youxi", "name": "游戏" },
+      { "id": "jingji", "name": "竞技" },
+      { "id": "kehuan", "name": "科幻" },
+      { "id": "zhichang", "name": "职场" },
+      { "id": "guanchang", "name": "官场" },
+      { "id": "xianyan", "name": "现言" },
+      { "id": "danmei", "name": "耽美" },
+      { "id": "qita", "name": "其它" }
+    ],
+    "pagePattern": "/c/{category}_{page}.html",
+    "pageSize": 30,
+    "upstreamPageSize": 12,
+    "resolveMetadataFields": ["status"],
+    "facets": [
+      {
+        "id": "category",
+        "name": "分类",
+        "default": "xuanhuan",
+        "options": [
+          { "value": "xuanhuan", "label": "玄幻" },
+          { "value": "dushi", "label": "都市" },
+          { "value": "yanqing", "label": "言情" },
+          { "value": "chuanyue", "label": "穿越" },
+          { "value": "qingchun", "label": "青春" },
+          { "value": "xianxia", "label": "仙侠" },
+          { "value": "lingyi", "label": "灵异" },
+          { "value": "xuanyi", "label": "悬疑" },
+          { "value": "lishi", "label": "历史" },
+          { "value": "junshi", "label": "军事" },
+          { "value": "youxi", "label": "游戏" },
+          { "value": "jingji", "label": "竞技" },
+          { "value": "kehuan", "label": "科幻" },
+          { "value": "zhichang", "label": "职场" },
+          { "value": "guanchang", "label": "官场" },
+          { "value": "xianyan", "label": "现言" },
+          { "value": "danmei", "label": "耽美" },
+          { "value": "qita", "label": "其它" }
+        ]
+      },
+      {
+        "id": "status",
+        "name": "连载状态",
+        "default": "0",
+        "options": [
+          { "value": "0", "label": "全部" },
+          { "value": "1", "label": "连载中" },
+          { "value": "2", "label": "已完结" }
+        ]
+      },
+      {
+        "id": "displaySort",
+        "name": "页面排序",
+        "default": "0",
+        "options": [
+          { "value": "0", "label": "书源默认" },
+          { "value": "1", "label": "书名排序" },
+          { "value": "2", "label": "作者排序" }
+        ]
+      }
+    ],
+    "rules": {
+      "list": ".list2",
+      "name": "h3 a@text",
+      "url": "h3 a@href",
+      "cover": "img[itemprop=image]@src",
+      "author": "[itemprop=author]@text"
+    }
+  }
+}

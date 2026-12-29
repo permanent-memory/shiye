@@ -12,7 +12,7 @@ async function directRequest(url,options={},redirects=0){
     const h={...options.headers};if(next.hostname!==u.hostname){delete h.Cookie;delete h.cookie;}
     directRequest(next.href,{...options,headers:h,...(get?{method:'GET',body:undefined}:{})},redirects+1).then(resolve,reject);return;
    }
-   if(res.statusCode<200||res.statusCode>=300){res.resume();reject(new Error('上游 HTTP '+res.statusCode));return;}
+   if(res.statusCode<200||res.statusCode>=300){const status=res.statusCode;res.resume();const error=new Error('上游 HTTP '+status);error.status=status;error.retryable=[408,425,429,500,502,503,504].includes(status);error.retryAfter=Number(res.headers['retry-after'])||0;reject(error);return;}
    const chunks=[];res.on('data',c=>chunks.push(c));res.on('error',reject);res.on('end',()=>{try{let buffer=Buffer.concat(chunks);const encoding=res.headers['content-encoding'];if(encoding==='gzip'||encoding==='deflate')buffer=zlib.unzipSync(buffer);if(encoding==='br')buffer=zlib.brotliDecompressSync(buffer);if(!buffer.length)throw new Error('上游返回空响应');resolve({buffer,type:res.headers['content-type']||'',url:u.href});}catch(e){reject(e);}});
   });req.on('error',reject);if(options.body)req.write(options.body);req.end();
  });

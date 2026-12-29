@@ -2,9 +2,8 @@
 const {app,BrowserWindow,Menu,screen,dialog}=require('electron');
 const fs=require('node:fs');
 const path=require('node:path');
-const {startServer,stopServer}=require('../server');
 app.setName('拾页');app.setAppUserModelId('com.shiye.reader');
-let window,server,quitting=false,shuttingDown=false,baseUrl;
+let startServer,stopServer,window,server,quitting=false,shuttingDown=false,baseUrl;
 function log(message){console.log('[desktop] '+message);try{fs.mkdirSync(app.getPath('userData'),{recursive:true});fs.appendFileSync(path.join(app.getPath('userData'),'desktop.log'),new Date().toISOString()+' '+message+'\n');}catch{}}
 function focus(){if(window&&!window.isDestroyed()){if(window.isMinimized())window.restore();window.show();window.focus();log('existing window focused');}}
 function readBounds(){
@@ -38,6 +37,8 @@ else{
  });
  app.whenReady().then(async()=>{
   Menu.setApplicationMenu(null);
+  process.env.SHIYE_DATA_DIR=app.getPath('userData');
+  ({startServer,stopServer}=require('../server'));
   for(let port=3000;port<3010;port++){
    try{server=await startServer(port);baseUrl='http://127.0.0.1:'+port;break;}catch(error){if(error.code!=='EADDRINUSE')throw error;}
   }
