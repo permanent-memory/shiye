@@ -46,7 +46,8 @@
           ]
         }
       ],
-      "signExecutable": false
+      "signExecutable": false,
+      "icon": "build/icon.ico"
     },
     "portable": {
       "artifactName": "Shiye-${version}-portable.exe",
