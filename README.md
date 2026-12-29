@@ -4,6 +4,22 @@
 
 项目采用原生 HTML、CSS、JavaScript、Node.js 和 Electron 构建，适合个人使用、学习和继续改造。
 
+## 界面预览
+
+同一套界面会根据窗口尺寸自动调整书籍网格、筛选栏、底部导航和阅读区域。
+
+### 电脑端
+
+![拾页电脑端界面](docs/screenshots/shiye-desktop.png)
+
+### 平板端
+
+![拾页平板端界面](docs/screenshots/shiye-tablet.png)
+
+### 手机端
+
+![拾页手机端界面](docs/screenshots/shiye-mobile.png)
+
 ## 功能
 
 - 网文和轻小说双模式
