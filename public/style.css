@@ -365,6 +365,24 @@ main:has(.settings-page),main:has(.import-page){min-height:0;padding-bottom:24px
 @media(max-width:700px){.settings-page{padding:20px 0 24px}.settings-page-heading{padding:24px 20px;margin-bottom:24px;border-radius:20px}.settings-section{padding:20px 16px;border-radius:18px;margin-bottom:16px}.settings-section h2{font-size:21px;margin-bottom:14px}.settings-row{grid-template-columns:1fr;gap:10px;padding:14px 2px}.settings-row select{max-width:none}.settings-range-row{grid-template-columns:1fr auto;gap:8px}.settings-range-row input{grid-column:1/-1;grid-row:2}.settings-range-row output{grid-column:2;grid-row:1}.source-catalog-row,.custom-source-row{padding:13px 14px}.import-panel{padding:22px 18px;border-radius:18px}}
 .brand::before{content:""!important;display:block!important;width:34px!important;height:34px!important;border-radius:10px!important;background:#fff url('/brand-mark.png') center/cover no-repeat!important;box-shadow:0 1px 4px rgba(35,53,44,.12)!important;flex:none!important}
 
+/* Interaction patterns inspired by command menus, motion libraries and accessible primitives. */
+body.theme-transition,body.theme-transition *{transition:background-color 320ms ease,color 320ms ease,border-color 320ms ease,box-shadow 320ms ease!important}
+.command-palette{width:min(560px,calc(100vw - 32px));padding:0;border:1px solid var(--line);border-radius:20px;background:var(--surface);color:var(--ink);box-shadow:0 24px 80px rgba(35,53,44,.2);overflow:hidden}
+.command-palette::backdrop{background:rgba(25,31,27,.28);backdrop-filter:blur(5px)}
+.command-palette-panel{padding:16px}
+.command-palette-heading{display:flex;align-items:center;justify-content:space-between;padding:4px 4px 12px;color:var(--muted);font-size:13px}
+.command-palette-title{font-weight:650;color:var(--ink)}
+.command-palette kbd{min-width:24px;padding:3px 6px;border:1px solid var(--line);border-radius:6px;background:var(--field);color:var(--muted);font:11px/1.2 ui-monospace,SFMono-Regular,Consolas,monospace;text-align:center}
+.command-palette input{width:100%;margin-bottom:10px;border:1px solid var(--line);border-radius:12px;background:var(--field);padding:11px 13px;outline:0}
+.command-palette input:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.command-palette-list{display:grid;gap:4px;max-height:min(420px,55vh);overflow:auto}
+.command-palette-item{display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:10px;width:100%;padding:10px 11px;border:1px solid transparent;border-radius:10px;background:transparent;color:var(--ink);text-align:left;transition:background-color 150ms ease,border-color 150ms ease,transform 150ms ease}
+.command-palette-item:hover,.command-palette-item.is-active{background:var(--accent-soft);border-color:var(--line);transform:translateX(2px)}
+.command-palette-mark{display:grid;place-items:center;width:24px;height:24px;border-radius:7px;background:var(--field);color:var(--accent);font-size:13px}
+.import-dropzone{transition:border-color 180ms ease,background-color 180ms ease,transform 180ms ease,box-shadow 180ms ease}
+.import-dropzone:hover,.import-dropzone:focus-visible,.import-dropzone.is-drag-over{border-color:var(--accent);background:var(--accent-soft);box-shadow:0 8px 18px rgba(35,53,44,.08);transform:translateY(-1px);outline:0}
+@media(max-width:559px){.command-palette{border-radius:18px}.command-palette-panel{padding:12px}.command-palette-item{padding:11px 9px}}
+
 
 
 

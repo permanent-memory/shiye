@@ -114,7 +114,7 @@ function validateReaderSettings(raw){
  return result;
 }
 let readerSettings=validateReaderSettings(stored(READER_SETTINGS_KEY,{})),readerSettingsDialog;
-const readerSiteTheme=document.body.dataset.theme;
+let readerSiteTheme=document.body.dataset.theme;
 let readerClickTimer,readerPointer,readerAutoFrame=0,readerAutoArmed=false,readerAutoLock=false,readerLastY=window.scrollY,readerAutoSuppressUntil=0;
 function resetReaderGestures(){clearTimeout(readerClickTimer);readerPointer=null;readerAutoArmed=false;readerLastY=window.scrollY;readerAutoSuppressUntil=Date.now()+300;}
 function applyReaderSettings(){
@@ -122,10 +122,15 @@ function applyReaderSettings(){
  const values={'--reader-bg':s.colorMode==='custom'?s.backgroundColor:palette.background,'--reader-ink':s.colorMode==='custom'?s.textColor:palette.text,'--reader-font':READER_FONTS[s.fontFamily],'--reader-size':s.fontSize+'px','--reader-line':String(s.lineHeight),'--reader-gap':({compact:'.6em',normal:'1.15em',relaxed:'1.75em'})[s.paragraphSpacing],'--reader-width':({narrow:'32em',medium:'42em',wide:'52em'})[s.width],'--reader-indent':s.indent?'2em':'0','--reader-align':s.align,'--reader-texture':`var(--reader-texture-${s.texture})`};
  for(const [key,value] of Object.entries(values))style.setProperty(key,value);
  document.body.dataset.readerAnimation=s.turnAnimation;document.body.dataset.readerTexture=s.texture;
- if(document.body.classList.contains('is-reading'))document.body.dataset.theme=s.preset;
+ if(document.body.classList.contains('is-reading'))document.body.dataset.theme=s.preset;else{readerSiteTheme=s.preset;document.body.dataset.theme=s.preset;}
  resetReaderGestures();syncReaderSettingsPanel();
 }
-function updateReaderSettings(changes){readerSettings=validateReaderSettings({...readerSettings,...changes});save(READER_SETTINGS_KEY,readerSettings);applyReaderSettings();}
+function updateReaderSettings(changes){
+ const themeChanged=Object.prototype.hasOwnProperty.call(changes,'preset')&&changes.preset!==readerSettings.preset;
+ readerSettings=validateReaderSettings({...readerSettings,...changes});save(READER_SETTINGS_KEY,readerSettings);
+ if(themeChanged){document.body.classList.add('theme-transition');setTimeout(()=>document.body.classList.remove('theme-transition'),360);}
+ applyReaderSettings();
+}
 let readerToolbarTimer;
 function revealReaderToolbar(){if(!document.body.classList.contains('is-reading'))return;clearTimeout(readerToolbarTimer);document.body.classList.add('reader-toolbar-visible');readerToolbarTimer=setTimeout(()=>document.body.classList.remove('reader-toolbar-visible'),1400);}
 function stopReaderPresentation(){resetReaderGestures();clearTimeout(readerToolbarTimer);cancelAnimationFrame(readerAutoFrame);readerAutoFrame=0;readerAutoLock=false;document.body.classList.remove('is-reading','reader-toolbar-visible');document.body.dataset.theme=readerSiteTheme;if(readerSettingsDialog?.open)readerSettingsDialog.close();}
@@ -223,7 +228,7 @@ function importLocalFilesDialog(){const input=document.createElement('input');in
 function showImport(){
  leaveReading();resetCovers();setMode('import');view.removeAttribute('aria-busy');view.replaceChildren();commitRoute({view:'import',mode:readerMode});setPageTitle('导入书籍');
  const page=node('section','','import-page'),heading=node('div','','settings-page-heading');heading.append(node('h1','导入书籍'),node('p','把本地小说加入拾页书库，导入完成后会出现在书架中'));page.append(heading);
- const panel=node('section','','import-panel'),title=node('h2','选择要导入的文件'),help=node('p','支持 TXT、Markdown、HTML、EPUB 和 PDF。可以一次选择多本书。','settings-help'),select=button('选择文件',importLocalFilesDialog);select.className='import-select-button';const drop=node('div','','import-dropzone');drop.append(node('strong','也可以把文件拖到这里'),node('span','只接受支持的小说格式'));panel.append(title,help,select,drop);page.append(panel);
+ const panel=node('section','','import-panel'),title=node('h2','选择要导入的文件'),help=node('p','支持 TXT、Markdown、HTML、EPUB 和 PDF。可以一次选择多本书。','settings-help'),select=button('选择文件',importLocalFilesDialog);select.className='import-select-button';const drop=node('div','','import-dropzone');drop.tabIndex=0;drop.setAttribute('role','button');drop.setAttribute('aria-label','拖放小说文件到这里，或按回车选择文件');drop.append(node('strong','也可以把文件拖到这里'),node('span','只接受支持的小说格式'));drop.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();importLocalFilesDialog();}});drop.addEventListener('dragenter',event=>{if(event.dataTransfer?.types?.includes('Files')){event.preventDefault();drop.classList.add('is-drag-over');}});drop.addEventListener('dragleave',()=>drop.classList.remove('is-drag-over'));drop.addEventListener('drop',()=>drop.classList.remove('is-drag-over'));panel.append(title,help,select,drop);page.append(panel);
  const count=node('p',`当前本地书籍 ${localBooks.length} 本`,'import-count'),actions=node('div','','import-page-actions');actions.append(button('打开书架',()=>{setMode('shelf');showShelf();}),button('返回发现',showDiscover));page.append(count,actions);view.append(page);status.textContent='请选择要导入的本地书籍';
 }
 const LOCAL_FILE_EXTENSIONS=new Set(['txt','md','markdown','html','htm','epub','pdf']);
@@ -607,6 +612,30 @@ document.addEventListener('keydown',e=>{const target=e.target instanceof Element
 document.addEventListener('keydown',e=>{const target=e.target instanceof Element?e.target:null;if(e.key!=='Escape'||readerSettingsDialog?.open||target?.closest('input,select,textarea,[contenteditable]'))return;if(document.body.classList.contains('is-reading')||activeView==='book'){e.preventDefault();document.body.classList.contains('is-reading')?returnToBookDetails():restoreBookList();}});
 document.addEventListener('pointermove',event=>{if(!document.body.classList.contains('is-reading'))return;if(event.clientY<20)revealReaderToolbar();});
 document.querySelector('#error-dismiss').onclick=dismissError;
+let commandPalette;
+function openCommandPalette(){
+ if(!commandPalette){
+  const dialog=node('dialog','','command-palette');dialog.id='command-palette';dialog.setAttribute('aria-labelledby','command-palette-title');
+  const panel=node('div','','command-palette-panel'),heading=node('div','','command-palette-heading');
+  heading.append(node('div','快速操作','command-palette-title'),node('kbd','Esc'));panel.append(heading);
+  const input=document.createElement('input');input.type='search';input.placeholder='搜索操作…';input.setAttribute('aria-label','搜索操作');panel.append(input);
+  const list=node('div','','command-palette-list');list.setAttribute('role','listbox');panel.append(list);dialog.append(panel);
+  const actions=[
+   ['搜索书名或作者','⌕',()=>{dialog.close();document.querySelector('#query').focus();}],
+   ['打开书架','▤',()=>{dialog.close();setMode('shelf');showShelf();}],
+   ['导入本地书籍','↓',()=>{dialog.close();showImport();}],
+   ['打开设置','⚙',()=>{dialog.close();showSettings();}],
+   ['切换到网文模式','文',()=>{dialog.close();if(readerMode!=='novel')changeReaderMode('novel').catch(error);}],
+   ['切换到轻小说模式','轻',()=>{dialog.close();if(readerMode!=='light')changeReaderMode('light').catch(error);}],
+   ['切换深色阅读环境','夜',()=>{dialog.close();updateReaderSettings({preset:document.body.dataset.theme==='dark'?'light':'dark',colorMode:'preset'});showSettings();}]
+  ];
+  const render=()=>{const q=input.value.trim().toLowerCase();list.replaceChildren();actions.filter(([label])=>!q||label.toLowerCase().includes(q)).forEach(([label,mark,fn],index)=>{const item=button('',fn);item.className='command-palette-item';item.dataset.commandIndex=String(index);item.append(node('span',mark,'command-palette-mark'),node('span',label),node('kbd',index<6?'↵':''));list.append(item);});list.firstElementChild?.classList.add('is-active');};
+  input.addEventListener('input',render);input.addEventListener('keydown',event=>{const items=[...list.querySelectorAll('.command-palette-item')];if(event.key==='ArrowDown'||event.key==='ArrowUp'){event.preventDefault();const current=Math.max(0,items.findIndex(item=>item.classList.contains('is-active'))),next=(current+(event.key==='ArrowDown'?1:-1)+items.length)%Math.max(items.length,1);items.forEach(item=>item.classList.remove('is-active'));items[next]?.classList.add('is-active');items[next]?.scrollIntoView({block:'nearest'});}else if(event.key==='Enter'){event.preventDefault();list.querySelector('.is-active')?.click();}});
+  dialog.addEventListener('close',()=>{input.value='';});dialog.addEventListener('click',event=>{if(event.target===dialog)dialog.close();});document.body.append(dialog);commandPalette={dialog,input,render};
+ }
+ commandPalette.render();commandPalette.dialog.showModal();requestAnimationFrame(()=>commandPalette.input.focus());
+}
+document.addEventListener('keydown',event=>{if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k'){event.preventDefault();openCommandPalette();}});
 document.querySelector('.brand').onclick=e=>{e.preventDefault();showDiscover();};
 window.addEventListener('offline',()=>{status.textContent='当前处于离线状态 · 已缓存章节仍可阅读';showError('网络已断开。已缓存的书籍和章节仍可打开，未缓存内容会在网络恢复后继续。');});
 window.addEventListener('online',()=>{dismissError();status.textContent='网络已恢复，可以继续加载上游内容';});

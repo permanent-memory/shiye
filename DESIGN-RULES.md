@@ -59,3 +59,13 @@
 - 组内使用 12 至 16 像素间距，区域之间使用 24 至 48 像素间距。
 - 设置页使用分组表面和留白表达层级，避免连续横线组成的表格感。
 - 下拉框、滑块、按钮和文本区都提供清晰的悬停、聚焦和按下状态。
+
+## 交互参考的落地方式
+
+- [Magic UI](https://github.com/magicuidesign/magicui) 参考轻量的进入、悬停和状态动效，避免把动效堆满页面。
+- [Radix Primitives](https://github.com/radix-ui/primitives) 参考对话框的聚焦、关闭、键盘和遮罩行为。
+- [Motion](https://github.com/motiondivision/motion) 与 [anime.js](https://github.com/juliangarnier/anime) 参考动效节奏，本项目使用原生 CSS 和 Web API 保持包体轻量。
+- [React Dropzone](https://github.com/react-dropzone/react-dropzone) 参考导入页的拖放提示、键盘入口和拖入状态。
+- [cmdk](https://github.com/dip/cmdk) 参考 `Ctrl/Cmd + K` 命令面板的搜索、上下键移动和回车执行。
+- [react-toggle-dark-mode](https://github.com/JoseRFelix/react-toggle-dark-mode) 参考主题切换的短暂过渡，不使用发光或蓝紫渐变。
+- [Apache ECharts](https://github.com/apache/echarts) 暂不接入。书架当前没有需要图表表达的真实数据，避免为装饰添加依赖。
