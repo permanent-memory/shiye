@@ -48,6 +48,14 @@
 
 本轮微调增加了按钮按压、边缘高光和阅读器工具栏的专门截图。![Liquid Glass 边缘高光](docs/screenshots/home-desktop-liquid-glass-hover.png) ![阅读器工具栏](docs/screenshots/reader-toolbar-glass-check.png)
 
+### 返回、插图和视口布局回归
+
+本轮继续检查了阅读页返回目录、正文插图查看器、视口固定导航和窄边距阅读布局。插图查看器支持点击放大、缩放、关闭和保存。
+
+| 电脑端首页 | 电脑端阅读器 | 插图查看器 | 手机端首页 |
+| --- | --- | --- | --- |
+| ![本轮电脑端首页](docs/screenshots/fixes-home-desktop.png) | ![本轮电脑端阅读器](docs/screenshots/fixes-reader-desktop.png) | ![插图查看器](docs/screenshots/fixes-reader-image-viewer-desktop.png) | ![本轮手机端首页](docs/screenshots/fixes-home-mobile.png) |
+
 ## 功能
 
 - 网文和轻小说双模式

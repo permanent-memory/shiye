@@ -103,8 +103,8 @@ function button(text,fn){const el=node('button',text);el.onclick=fn;return el;}
 /* The source project keeps the optical layer separate from its content.  The
    vanilla client follows the same rule by adding a decorative glass layer to
    functional surfaces while keeping text and cover pixels in their own layer. */
-const LIQUID_SURFACE_SELECTOR='.site-header,.search-dock form,.app-dock,.discover-heading,.discover-filters,.shelf-heading,.continue-section,.detail,.toolbar,.reader-settings,.command-palette,.import-panel,.settings-page-heading,.settings-section,.source-catalog-row,.custom-source-row,.bookmark-panel,.chapter-section';
-const LIQUID_CONTROL_SELECTOR='.mode-switch button,.site-header nav button,.search-dock button,.source-select,.category-chip,.facet-option,.facet-expand,.discover-pagination button,.shelf-backup-actions button,.shelf-actions button,.detail-actions button,.chapter-search,.chapters button,.toolbar>button,.theme-controls button,.nav button,.command-palette-item,.reader-settings button,.settings-action-row button,.settings-source-actions button,.import-select-button,.bookmark-actions button,.error-banner button,.reset-discover,.empty-state button,.app-dock button';
+const LIQUID_SURFACE_SELECTOR='.site-header,.search-dock form,.app-dock,.discover-heading,.discover-filters,.shelf-heading,.continue-section,.detail,.toolbar,.reader-settings,.command-palette,.import-panel,.settings-page-heading,.settings-section,.source-catalog-row,.custom-source-row,.bookmark-panel,.chapter-section,.image-viewer-toolbar';
+const LIQUID_CONTROL_SELECTOR='.mode-switch button,.site-header nav button,.search-dock button,.source-select,.category-chip,.facet-option,.facet-expand,.discover-pagination button,.shelf-backup-actions button,.shelf-actions button,.detail-actions button,.chapter-search,.chapters button,.toolbar>button,.theme-controls button,.nav button,.command-palette-item,.reader-settings button,.settings-action-row button,.settings-source-actions button,.import-select-button,.bookmark-actions button,.error-banner button,.reset-discover,.empty-state button,.app-dock button,.image-viewer-toolbar button';
 function markLiquidSurfaces(root=document){
  const scope=root&&root.querySelectorAll?root:document;
  const surfaces=[];if(scope.matches?.(LIQUID_SURFACE_SELECTOR))surfaces.push(scope);surfaces.push(...scope.querySelectorAll(LIQUID_SURFACE_SELECTOR));surfaces.forEach(element=>element.classList.add('liquid-glass'));
@@ -588,7 +588,13 @@ function returnToBookDetails(){
  if(!currentBook){restoreBookList();return;}
  busy=false;viewVersion++;
  commitRoute({view:'book',mode:readerMode,source:currentBook.source,url:currentBook.url,bookName:currentBook.name},true);
- currentIndex=-1;renderBook();status.textContent=(currentBook.offlineCached?'已从离线缓存打开 · ':'共 ')+currentBook.chapters.length+' 章';
+ currentIndex=-1;renderBook();
+ // A reader can be several screens below the chapter list. Reset both the
+ // window and the scrolling element so the directory always opens at its
+ // heading instead of inheriting the reader's old scroll position.
+ window.scrollTo({top:0,left:0,behavior:'instant'});
+ document.scrollingElement?.scrollTo({top:0,left:0,behavior:'instant'});
+ status.textContent=(currentBook.offlineCached?'已从离线缓存打开 · ':'共 ')+currentBook.chapters.length+' 章';
 }
 function openChapterDrawer(){
  let dialog=document.querySelector('#chapter-drawer');
@@ -602,10 +608,52 @@ function openChapterDrawer(){
  const render=()=>{const needle=search.value.trim().toLocaleLowerCase();list.replaceChildren();currentBook.chapters.forEach((c,i)=>{if(needle&&!c.name.toLocaleLowerCase().includes(needle))return;const item=button(`${i===currentIndex?'✓ ':''}${c.name}`,()=>{dialog.close();read(i);});item.className=i===currentIndex?'is-current':'';list.append(item);});if(!list.children.length)list.append(node('p','没有匹配的章节','chapter-empty'));};
  search.oninput=render;render();dialog.showModal();search.focus();
 }
+function illustrationSource(url){
+ const value=String(url||'');
+ return value.startsWith('data:image/')?value:'/api/image?'+new URLSearchParams({url:value});
+}
+let imageViewerDialog;
+function closeImageViewer(){if(imageViewerDialog?.open)imageViewerDialog.close();}
+function setImageViewerZoom(value){
+ if(!imageViewerDialog)return;
+ const zoom=Math.max(1,Math.min(4,Number(value)||1));
+ imageViewerDialog.dataset.zoom=String(zoom);
+ const image=imageViewerDialog.querySelector('img');if(image)image.style.transform=`scale(${zoom})`;
+ const output=imageViewerDialog.querySelector('[data-image-zoom-value]');if(output)output.textContent=Math.round(zoom*100)+'%';
+ imageViewerDialog.classList.toggle('is-zoomed',zoom>1);
+}
+function downloadIllustration(src,alt='章节插画'){
+ const link=document.createElement('a');link.href=src;link.download=(String(alt||'章节插画').replace(/[\\/:*?"<>|]+/g,' ').trim()||'章节插画')+'.png';link.rel='noopener';link.hidden=true;document.body.append(link);link.click();link.remove();
+}
+function openIllustrationViewer(block){
+ if(!block?.url)return;
+ if(!imageViewerDialog){
+  imageViewerDialog=node('dialog','','image-viewer');imageViewerDialog.id='image-viewer';imageViewerDialog.setAttribute('aria-labelledby','image-viewer-title');
+  const toolbar=node('div','','image-viewer-toolbar');
+  const title=node('span','插图预览','image-viewer-title');title.id='image-viewer-title';title.hidden=true;
+  const zoomOut=button('−',()=>setImageViewerZoom(Number(imageViewerDialog.dataset.zoom||1)-.25));zoomOut.setAttribute('aria-label','缩小');
+  const zoomValue=node('span','100%','image-viewer-zoom');zoomValue.dataset.imageZoomValue='';
+  const zoomIn=button('+',()=>setImageViewerZoom(Number(imageViewerDialog.dataset.zoom||1)+.25));zoomIn.setAttribute('aria-label','放大');
+  const saveButton=button('保存',()=>downloadIllustration(imageViewerDialog.dataset.src,imageViewerDialog.dataset.alt));saveButton.dataset.saveIllustration='';
+  const close=button('关闭',closeImageViewer);close.setAttribute('aria-label','关闭插图预览');
+  toolbar.append(title,zoomOut,zoomValue,zoomIn,saveButton,close);
+  const stage=node('div','','image-viewer-stage'),image=document.createElement('img');image.draggable=false;image.alt='';stage.append(image);
+  const caption=node('p','','image-viewer-caption');imageViewerDialog.append(toolbar,stage,caption);document.body.append(imageViewerDialog);
+  imageViewerDialog._image=image;imageViewerDialog._caption=caption;
+  image.addEventListener('click',()=>setImageViewerZoom(Number(imageViewerDialog.dataset.zoom||1)>1?1:2));
+  imageViewerDialog.addEventListener('click',event=>{if(event.target===imageViewerDialog)closeImageViewer();});
+  imageViewerDialog.addEventListener('close',()=>{image.style.transform='scale(1)';imageViewerDialog.classList.remove('is-zoomed');});
+ }
+ const src=illustrationSource(block.url),image=imageViewerDialog._image;
+ imageViewerDialog.dataset.src=src;imageViewerDialog.dataset.alt=block.alt||'章节插画';image.src=src;image.alt=block.alt||'章节插画';imageViewerDialog._caption.textContent=block.alt||'';setImageViewerZoom(1);
+ if(typeof imageViewerDialog.showModal==='function')imageViewerDialog.showModal();else imageViewerDialog.setAttribute('open','');
+}
 function readerIllustration(block){
  const figure=node('figure','','reader-illustration'),img=document.createElement('img');
- img.alt=block.alt||'章节插画';img.loading='lazy';img.decoding='async';
- img.src=String(block.url||'').startsWith('data:image/')?block.url:'/api/image?'+new URLSearchParams({url:block.url});
+ img.alt=block.alt||'章节插画';img.loading='lazy';img.decoding='async';img.tabIndex=0;img.setAttribute('role','button');img.setAttribute('aria-label','点击放大插图');
+ img.src=illustrationSource(block.url);
+ const open=()=>{if(!figure.classList.contains('is-failed'))openIllustrationViewer(block);};
+ figure.addEventListener('click',open);img.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();open();}});
  img.onerror=()=>{figure.classList.add('is-failed');if(!figure.querySelector('figcaption'))figure.append(node('figcaption','插画暂时无法加载'));};
  figure.append(img);return figure;
 }
