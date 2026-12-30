@@ -512,6 +512,92 @@ body.is-reading{background:var(--reader-bg)}
 @media(prefers-reduced-transparency:reduce){.site-header,.search-dock form,.app-dock,.is-reading .toolbar,.command-palette,.reader-settings{background:var(--surface);backdrop-filter:none;-webkit-backdrop-filter:none}}
 @media(prefers-reduced-motion:reduce){.app-dock button,.mode-switch button,.site-header nav button{transition:none!important}}
 
+/* Liquid Glass contract. Functional controls use three heights only. */
+:root{
+ --liquid-blue:#3291FF;
+ --liquid-ink:#1D1D1F;
+ --control-sm:32px;
+ --control-md:40px;
+ --control-lg:48px;
+ --spring-press:cubic-bezier(.22,.92,.32,1.12);
+ --spring-hover-x:cubic-bezier(.16,1.08,.28,1.04);
+ --spring-hover-y:cubic-bezier(.2,1.12,.32,1.02);
+}
+body[data-mode="novel"],body[data-mode="light"]{
+ --accent:var(--liquid-blue);
+ --accent-soft:rgba(50,145,255,.14);
+ --accent-ink:#fff;
+ --ink:var(--liquid-ink);
+ --muted:#6E6E73;
+}
+body[data-theme="dark"],body[data-theme="oled"]{--accent:var(--liquid-blue);--accent-soft:rgba(50,145,255,.22)}
+
+/* The physical spring values are retained as tokens. CSS uses a close easing approximation. */
+@keyframes liquid-press{0%{transform:scale(1)}42%{transform:scale(.965)}76%{transform:scale(1.012)}100%{transform:scale(1)}}
+@keyframes liquid-hover-x{0%{transform:translate3d(0,0,0)}42%{transform:translate3d(1.5px,-1px,0)}76%{transform:translate3d(-.35px,-.75px,0)}100%{transform:translate3d(0,-1px,0)}}
+
+/* Standard glass controls */
+.site-header nav button,.mode-switch button,.search-dock button,.source-select,
+.category-chip,.facet-option,.facet-expand,.discover-pagination button,
+.shelf-backup-actions button,.shelf-actions button,.detail-actions button,
+.chapter-search,.chapters button,.toolbar>button,.theme-controls button,
+.nav button,.command-palette-item,.reader-settings button,.settings-action-row button,
+.settings-source-actions button,.import-select-button,.bookmark-actions button,
+.error-banner button,.reset-discover,.empty-state button{box-sizing:border-box;min-height:var(--control-md);height:var(--control-md)}
+.category-chip,.facet-option,.facet-expand,.shelf-actions button,.bookmark-actions button{min-height:var(--control-sm);height:var(--control-sm)}
+.app-dock button,.is-reading .nav button{min-height:var(--control-lg);height:var(--control-lg)}
+.search-dock form{min-height:var(--control-md);height:var(--control-md)}
+.search-dock input,.chapter-search{box-sizing:border-box;height:var(--control-md);min-height:var(--control-md)}
+.toolbar{min-height:var(--control-lg)}
+.toolbar>button,.theme-controls button{min-height:var(--control-md);height:var(--control-md)}
+.reader-settings .reader-setting-row select,.settings-row select{min-height:var(--control-md);height:var(--control-md)}
+
+/* Every adjacent glass action has a deliberate breathing gap. */
+.mode-switch,.site-header nav,.search-dock form,.category-chips,.facet-options,
+.shelf-backup-actions,.shelf-actions,.detail-actions,.toolbar,.theme-controls,
+.nav,.command-palette-list,.reader-presets,.settings-source-actions,.bookmark-actions,
+.import-page-actions{gap:max(8px,var(--space-2))}
+.app-dock{gap:max(8px,24px)}
+
+/* Glass functional layers on each page. Book content remains an opaque reading surface. */
+main:has(.discover-heading) .discover-heading,
+main:has(.discover-heading) .discover-filters,
+main:has(.shelf-heading) .shelf-heading,
+main:has(.shelf-heading) .continue-section,
+.detail,.reader-settings{background:color-mix(in srgb,var(--surface) 72%,transparent);border-color:var(--glass-border);box-shadow:inset 0 1px 0 var(--glass-highlight),0 12px 32px rgba(35,53,44,.08);backdrop-filter:blur(18px) saturate(1.12);-webkit-backdrop-filter:blur(18px) saturate(1.12)}
+main:has(.discover-heading) .discover-heading,.detail{border-radius:22px}
+main:has(.discover-heading) .discover-filters{border-radius:16px;padding:16px}
+main:has(.shelf-heading) .shelf-heading,.continue-section{border-radius:22px}
+.discover-card,.shelf-card{transition:transform 260ms var(--spring-hover-y),box-shadow 260ms ease,border-color 180ms ease}
+.discover-card:hover,.shelf-card:hover{box-shadow:0 12px 26px rgba(35,53,44,.1);border-color:color-mix(in srgb,var(--liquid-blue) 45%,var(--line))}
+
+/* Press and hover response for functional controls. */
+.site-header nav button,.mode-switch button,.search-dock button,.source-select,
+.category-chip,.facet-option,.facet-expand,.discover-pagination button,
+.shelf-backup-actions button,.shelf-actions button,.detail-actions button,
+.chapters button,.toolbar>button,.theme-controls button,.nav button,
+.command-palette-item,.reader-settings button,.settings-action-row button,
+.settings-source-actions button,.import-select-button,.bookmark-actions button,.reset-discover,.empty-state button{
+ will-change:transform;transition:transform 220ms var(--spring-hover-x),background-color 180ms ease,border-color 180ms ease,color 180ms ease,box-shadow 180ms ease
+}
+.site-header nav button:hover,.mode-switch button:hover,.search-dock button:hover,.source-select:hover,
+.category-chip:hover,.facet-option:hover,.facet-expand:hover,.discover-pagination button:hover,
+.shelf-backup-actions button:hover,.shelf-actions button:hover,.detail-actions button:hover,
+.chapters button:hover,.toolbar>button:hover,.theme-controls button:hover,.nav button:hover,
+.command-palette-item:hover,.reader-settings button:hover,.settings-action-row button:hover,
+.settings-source-actions button:hover,.import-select-button:hover,.bookmark-actions button:hover{animation:liquid-hover-x 260ms var(--spring-hover-x) both}
+.site-header nav button:active,.mode-switch button:active,.search-dock button:active,.source-select:active,
+.category-chip:active,.facet-option:active,.facet-expand:active,.discover-pagination button:active,
+.shelf-backup-actions button:active,.shelf-actions button:active,.detail-actions button:active,
+.chapters button:active,.toolbar>button:active,.theme-controls button:active,.nav button:active,
+.command-palette-item:active,.reader-settings button:active,.settings-action-row button:active,
+.settings-source-actions button:active,.import-select-button:active,.bookmark-actions button:active,.reset-discover:active,.empty-state button:active{animation:liquid-press 220ms var(--spring-press) both}
+.site-header nav button:focus-visible,.mode-switch button:focus-visible,.search-dock button:focus-visible,
+.source-select:focus-visible,.category-chip:focus-visible,.facet-option:focus-visible,.toolbar>button:focus-visible,
+.nav button:focus-visible,.detail-actions button:focus-visible,.shelf-backup-actions button:focus-visible{outline:2px solid var(--liquid-blue);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){.site-header nav button,.mode-switch button,.search-dock button,.source-select,.category-chip,.facet-option,.facet-expand,.discover-pagination button,.shelf-backup-actions button,.shelf-actions button,.detail-actions button,.chapters button,.toolbar>button,.theme-controls button,.nav button,.command-palette-item,.reader-settings button,.settings-action-row button,.settings-source-actions button,.import-select-button,.bookmark-actions button{animation:none!important;transition:none!important}}
+@media(prefers-reduced-transparency:reduce){main:has(.discover-heading) .discover-heading,main:has(.discover-heading) .discover-filters,main:has(.shelf-heading) .shelf-heading,main:has(.shelf-heading) .continue-section,.detail,.reader-settings{background:var(--surface);backdrop-filter:none;-webkit-backdrop-filter:none}}
+
 
 
 
