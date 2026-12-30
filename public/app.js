@@ -99,6 +99,35 @@ function sourceHealthLabel(source){const h=sourceHealth[source.id];if(!h)return 
 function sourceHealthTitle(source){const h=sourceHealth[source.id];if(!h)return '尚未检测';return h.ok?'最近一次请求成功':`最近失败：${h.message||'未知错误'}`;}
 function node(tag,text,cls){const el=document.createElement(tag);if(text)el.textContent=text;if(cls)el.className=cls;return el;}
 function button(text,fn){const el=node('button',text);el.onclick=fn;return el;}
+
+/* The source project keeps the optical layer separate from its content.  The
+   vanilla client follows the same rule by adding a decorative glass layer to
+   functional surfaces while keeping text and cover pixels in their own layer. */
+const LIQUID_SURFACE_SELECTOR='.site-header,.search-dock form,.app-dock,.discover-heading,.discover-filters,.shelf-heading,.continue-section,.detail,.toolbar,.reader-settings,.command-palette,.import-panel,.settings-page-heading,.settings-section,.source-catalog-row,.custom-source-row,.bookmark-panel,.chapter-section';
+const LIQUID_CONTROL_SELECTOR='.mode-switch button,.site-header nav button,.search-dock button,.source-select,.category-chip,.facet-option,.facet-expand,.discover-pagination button,.shelf-backup-actions button,.shelf-actions button,.detail-actions button,.chapter-search,.chapters button,.toolbar>button,.theme-controls button,.nav button,.command-palette-item,.reader-settings button,.settings-action-row button,.settings-source-actions button,.import-select-button,.bookmark-actions button,.error-banner button,.reset-discover,.empty-state button,.app-dock button';
+function markLiquidSurfaces(root=document){
+ const scope=root&&root.querySelectorAll?root:document;
+ const surfaces=[];if(scope.matches?.(LIQUID_SURFACE_SELECTOR))surfaces.push(scope);surfaces.push(...scope.querySelectorAll(LIQUID_SURFACE_SELECTOR));surfaces.forEach(element=>element.classList.add('liquid-glass'));
+ const controls=[];if(scope.matches?.(LIQUID_CONTROL_SELECTOR))controls.push(scope);controls.push(...scope.querySelectorAll(LIQUID_CONTROL_SELECTOR));controls.forEach(element=>element.classList.add('liquid-glass-control'));
+}
+let liquidPointerFrame=0,liquidPointerEvent=null;
+function updateLiquidPointer(element,event){
+ if(!element)return;
+ const rect=element.getBoundingClientRect();
+ if(rect.width<1||rect.height<1)return;
+ const x=Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width));
+ const y=Math.max(0,Math.min(1,(event.clientY-rect.top)/rect.height));
+ element.style.setProperty('--pointer-x',`${(x*100).toFixed(2)}%`);
+ element.style.setProperty('--pointer-y',`${(y*100).toFixed(2)}%`);
+ element.style.setProperty('--pointer-angle',`${(Math.atan2(y-.5,x-.5)*180/Math.PI+90).toFixed(2)}deg`);
+}
+document.addEventListener('pointermove',event=>{
+ if(event.pointerType==='touch'||window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return;
+ liquidPointerEvent=event;if(liquidPointerFrame)return;
+ liquidPointerFrame=requestAnimationFrame(()=>{liquidPointerFrame=0;const target=liquidPointerEvent?.target;const element=target instanceof Element?target:null;updateLiquidPointer(element?.closest('.liquid-glass-control'),liquidPointerEvent);updateLiquidPointer(element?.closest('.liquid-glass'),liquidPointerEvent);});
+},{passive:true});
+markLiquidSurfaces();
+new MutationObserver(records=>{for(const record of records)for(const added of record.addedNodes)if(added.nodeType===1)markLiquidSurfaces(added);}).observe(document.body,{subtree:true,childList:true});
 const READER_SETTINGS_KEY='shiye.reader.settings';
 const READER_DEFAULTS=Object.freeze({preset:'light',colorMode:'preset',backgroundColor:'#f6f4ed',textColor:'#23352c',fontFamily:'serif',fontSize:18,lineHeight:1.95,paragraphSpacing:'normal',width:'medium',indent:true,align:'justify',turnAnimation:'slide',texture:'paper',keyboard:true,clickTurn:false,autoNext:false});
 const READER_PALETTES={light:{label:'浅色',background:'#f6f4ed',text:'#23352c'},eye:{label:'护眼绿',background:'#dfe8d6',text:'#243729'},parchment:{label:'羊皮纸',background:'#f1e2be',text:'#3d3025'},dark:{label:'深灰',background:'#242424',text:'#e7e7e7'},oled:{label:'纯黑',background:'#000000',text:'#e6e6e6'}};

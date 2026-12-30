@@ -33,6 +33,7 @@ body[data-theme=dark] {
   --shadow-rest:0 2px 7px rgba(10,20,12,.16); --shadow-hover:0 9px 24px rgba(10,20,12,.32);
 }
 *{box-sizing:border-box} [hidden]{display:none!important}
+.liquid-glass-defs{position:absolute;width:0;height:0;overflow:hidden;pointer-events:none}
 html{scroll-padding-top:calc(var(--header-height) + 86px);scrollbar-width:thin;scrollbar-color:var(--scroll-thumb) var(--clear)}
 ::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-track{background:var(--clear)}
 ::-webkit-scrollbar-thumb{background:var(--scroll-thumb);border:3px solid var(--clear);background-clip:padding-box;border-radius:10px}
@@ -633,6 +634,26 @@ main:has(.shelf-heading) .shelf-heading,.continue-section{border-radius:22px}
 .reader-illustration figcaption{margin-top:8px;color:var(--muted);font:12px/1.5 system-ui,sans-serif}
 .reader-illustration.is-failed{padding:16px;border:1px dashed var(--line);border-radius:12px;background:var(--field)}
 @media(max-width:559px){.reader-illustration{margin:1.6em auto}.reader-illustration img{max-height:62vh;border-radius:10px}}
+
+/* Liquid Glass optical layer.  The refraction is deliberately confined to a
+   pseudo-element, so article text, controls and covers remain sharp.  Pointer
+   coordinates are fed by app.js and only move the light and edge sheen. */
+.liquid-glass,.liquid-glass-control{--pointer-x:50%;--pointer-y:0%;--pointer-angle:0deg;position:relative;isolation:isolate}
+.liquid-glass{background:color-mix(in srgb,var(--surface) 68%,transparent);border-color:color-mix(in srgb,var(--ink) 14%,transparent);backdrop-filter:blur(22px) saturate(1.2);-webkit-backdrop-filter:blur(22px) saturate(1.2);box-shadow:inset 0 1px 0 rgba(255,255,255,.72),0 14px 38px rgba(25,31,27,.075)}
+.liquid-glass::before,.liquid-glass::after,.liquid-glass-control::before,.liquid-glass-control::after{content:"";position:absolute;pointer-events:none;z-index:0;border-radius:inherit}
+.liquid-glass::before{inset:0;background:radial-gradient(ellipse 42% 58% at var(--pointer-x) var(--pointer-y),rgba(50,145,255,.1),transparent 70%),radial-gradient(ellipse 55% 85% at var(--pointer-x) var(--pointer-y),rgba(255,255,255,.28),rgba(255,255,255,.08) 35%,transparent 72%),linear-gradient(118deg,rgba(255,255,255,.18),transparent 28%,transparent 72%,rgba(255,255,255,.1));opacity:.7;mix-blend-mode:screen;filter:url(#liquid-glass-shimmer);transition:opacity 180ms ease-out}
+.liquid-glass::after{inset:1px;border:1px solid color-mix(in srgb,white 58%,transparent);box-shadow:inset 0 1px 0 rgba(255,255,255,.65),inset 0 -1px 0 rgba(29,29,31,.08);opacity:.72;transition:opacity 180ms ease-out}
+.liquid-glass:hover::before,.liquid-glass:hover::after{opacity:1}
+.liquid-glass>:where(*){position:relative;z-index:1}
+.liquid-glass-control{overflow:hidden;background-image:linear-gradient(120deg,rgba(255,255,255,.08),transparent 40%);box-shadow:inset 0 1px 0 rgba(255,255,255,.55)}
+.liquid-glass-control::before{inset:0;background:radial-gradient(circle at var(--pointer-x) var(--pointer-y),rgba(255,255,255,.25),transparent 64%);opacity:0;transition:opacity 160ms ease-out}
+.liquid-glass-control::after{inset:1px;border:1px solid rgba(255,255,255,.3);opacity:.55}
+.liquid-glass-control:hover::before,.liquid-glass-control:focus-visible::before{opacity:1}
+.liquid-glass-control>:where(*){position:relative;z-index:1}
+.liquid-glass-control:active{box-shadow:inset 0 1px 0 rgba(255,255,255,.4),inset 0 2px 8px rgba(29,29,31,.12)}
+@supports not (background:color-mix(in srgb,white,transparent)){.liquid-glass{background:rgba(255,255,255,.78);border-color:rgba(29,29,31,.14)}}
+@media(prefers-reduced-transparency:reduce){.liquid-glass{background:var(--surface);backdrop-filter:none;-webkit-backdrop-filter:none}.liquid-glass::before,.liquid-glass::after,.liquid-glass-control::before,.liquid-glass-control::after{display:none}.liquid-glass-control{background-image:none}}
+@media(pointer:coarse){.liquid-glass::before{opacity:.45}.liquid-glass-control::before{display:none}}
 
 
 
