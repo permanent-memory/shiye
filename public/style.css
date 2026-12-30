@@ -643,6 +643,7 @@ main:has(.shelf-heading) .shelf-heading,.continue-section{border-radius:22px}
 .liquid-glass::before,.liquid-glass::after,.liquid-glass-control::before,.liquid-glass-control::after{content:"";position:absolute;pointer-events:none;z-index:0;border-radius:inherit}
 .liquid-glass::before{inset:0;background:radial-gradient(ellipse 42% 58% at var(--pointer-x) var(--pointer-y),rgba(50,145,255,.1),transparent 70%),radial-gradient(ellipse 55% 85% at var(--pointer-x) var(--pointer-y),rgba(255,255,255,.28),rgba(255,255,255,.08) 35%,transparent 72%),linear-gradient(118deg,rgba(255,255,255,.18),transparent 28%,transparent 72%,rgba(255,255,255,.1));opacity:.7;mix-blend-mode:screen;filter:url(#liquid-glass-shimmer);transition:opacity 180ms ease-out}
 .liquid-glass::after{inset:1px;border:1px solid color-mix(in srgb,white 58%,transparent);box-shadow:inset 0 1px 0 rgba(255,255,255,.65),inset 0 -1px 0 rgba(29,29,31,.08);opacity:.72;transition:opacity 180ms ease-out}
+.liquid-glass:hover{box-shadow:inset 0 1px 0 rgba(255,255,255,.72),inset 0 0 0 1px rgba(50,145,255,.08),0 14px 38px rgba(25,31,27,.075)}
 .liquid-glass:hover::before,.liquid-glass:hover::after{opacity:1}
 .liquid-glass>:where(*){position:relative;z-index:1}
 .liquid-glass-control{overflow:hidden;background-image:linear-gradient(120deg,rgba(255,255,255,.08),transparent 40%);box-shadow:inset 0 1px 0 rgba(255,255,255,.55)}
@@ -651,9 +652,22 @@ main:has(.shelf-heading) .shelf-heading,.continue-section{border-radius:22px}
 .liquid-glass-control:hover::before,.liquid-glass-control:focus-visible::before{opacity:1}
 .liquid-glass-control>:where(*){position:relative;z-index:1}
 .liquid-glass-control:active{box-shadow:inset 0 1px 0 rgba(255,255,255,.4),inset 0 2px 8px rgba(29,29,31,.12)}
+/* Keep the browser's default translateY press rule from competing with the
+   liquid spring.  The higher-specificity rule gives every glass control one
+   predictable hover and press transform. */
+button.liquid-glass-control:hover:not(:disabled){transform:translate3d(.5px,-1px,0)}
+button.liquid-glass-control:active:not(:disabled){transform:translate3d(0,0,0) scale(.97);transition-duration:90ms}
+button.liquid-glass-control:focus-visible{outline:2px solid var(--liquid-blue);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){button.liquid-glass-control{transition:none!important}button.liquid-glass-control:hover:not(:disabled),button.liquid-glass-control:active:not(:disabled){transform:none}}
 @supports not (background:color-mix(in srgb,white,transparent)){.liquid-glass{background:rgba(255,255,255,.78);border-color:rgba(29,29,31,.14)}}
 @media(prefers-reduced-transparency:reduce){.liquid-glass{background:var(--surface);backdrop-filter:none;-webkit-backdrop-filter:none}.liquid-glass::before,.liquid-glass::after,.liquid-glass-control::before,.liquid-glass-control::after{display:none}.liquid-glass-control{background-image:none}}
 @media(pointer:coarse){.liquid-glass::before{opacity:.45}.liquid-glass-control::before{display:none}}
+
+/* The reader toolbar is a single floating glass sheet.  It stays flush with
+   the viewport edge, reveals with a short damped slide, and never blurs the
+   reading surface underneath it. */
+.is-reading .toolbar{top:max(0px,env(safe-area-inset-top));overflow:hidden;backdrop-filter:blur(26px) saturate(1.22);-webkit-backdrop-filter:blur(26px) saturate(1.22);transition:transform 230ms cubic-bezier(.22,.9,.35,1.05),opacity 170ms ease;will-change:transform,opacity}
+@media(max-width:559px){.is-reading .toolbar{width:calc(100% - 16px);border-radius:0 0 14px 14px}}
 
 
 

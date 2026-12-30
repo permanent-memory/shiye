@@ -46,6 +46,8 @@
 
 哔哩轻小说封面代理、正文插画和 Liquid Glass 功能层验收截图。![哔哩轻小说封面](docs/screenshots/linovelib-covers-liquid-glass.png) ![哔哩轻小说正文插画](docs/screenshots/linovelib-reader-illustration.png) ![Liquid Glass 首页](docs/screenshots/home-desktop-liquid-glass.png)
 
+本轮微调增加了按钮按压、边缘高光和阅读器工具栏的专门截图。![Liquid Glass 边缘高光](docs/screenshots/home-desktop-liquid-glass-hover.png) ![阅读器工具栏](docs/screenshots/reader-toolbar-glass-check.png)
+
 ## 功能
 
 - 网文和轻小说双模式
