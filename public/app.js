@@ -586,8 +586,8 @@ async function read(index,restoreRatio=0){
   const article=node('article','','reader');article.tabIndex=0;article.setAttribute('aria-label','正文');
   if(data.switchedFrom){const notice=node('p',`已从『${fromName}』切换到『${data.sourceName}』`,'source-notice');notice.setAttribute('role','status');article.append(notice);}
   article.append(node('h1',data.title||currentBook.chapters[index].name));if(data.pdfData){const frame=node('iframe','','pdf-reader');frame.src=data.pdfData;frame.title=currentBook.name+' PDF 正文';article.append(frame);}else data.paragraphs.forEach(p=>article.append(node('p',p)));
-  const nav=node('div','','nav'),prev=button('← 上一章',()=>read(currentIndex-1)),next=button('下一章 →',()=>read(currentIndex+1));prev.disabled=index===0;next.disabled=index===currentBook.chapters.length-1;
-  nav.append(prev,node('span',`第 ${index+1} / ${currentBook.chapters.length} 章`,'chapter-count'),next);view.append(bar,article,nav);revealReaderToolbar();commitRoute({view:'reader',mode:readerMode,source:currentBook.source,url:currentBook.url,chapterIndex:index,scrollRatio:restoreRatio||0});status.textContent=(data.stale?'显示最近缓存内容 · ':'')+`${index+1} / ${currentBook.chapters.length}`;
+   const nav=node('div','','nav'),prev=button('← 上一章',()=>read(currentIndex-1)),next=button('下一章 →',()=>read(currentIndex+1));prev.disabled=index===0;next.disabled=index===currentBook.chapters.length-1;
+   nav.append(prev,node('span',`第 ${index+1} / ${currentBook.chapters.length} 章`,'chapter-count'),next);view.append(bar,article,nav);document.body.classList.remove('reader-toolbar-visible');commitRoute({view:'reader',mode:readerMode,source:currentBook.source,url:currentBook.url,chapterIndex:index,scrollRatio:restoreRatio||0});status.textContent=(data.stale?'显示最近缓存内容 · ':'')+`${index+1} / ${currentBook.chapters.length}`;
   window.scrollTo(0,0);recordChapter(index,previousBook);
   if(restoreRatio>0){await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));if(version!==viewVersion)return false;window.scrollTo(0,Math.min(1,restoreRatio)*scrollRange());flushProgress();}
   resetReaderGestures();return true;

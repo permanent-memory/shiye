@@ -36,6 +36,14 @@
 
 截图说明。电脑端展示五列书籍网格，平板端收紧内容宽度并保留筛选栏，手机端切换为双列书库和底部导航。
 
+### 本次视觉验收
+
+首页、书架、详情页和阅读器均使用打包前的真实浏览器窗口重新检查。下面保留桌面端关键页面，完整的桌面、平板和手机截图位于 [`docs/screenshots/`](docs/screenshots/)。
+
+| 首页 | 书架 | 详情页 | 阅读器 |
+| --- | --- | --- | --- |
+| ![首页](docs/screenshots/home-desktop-redesign.png) | ![书架](docs/screenshots/shelf-desktop-redesign.png) | ![详情页](docs/screenshots/detail-desktop-redesign.png) | ![阅读器](docs/screenshots/reader-desktop-redesign.png) |
+
 ## 功能
 
 - 网文和轻小说双模式
