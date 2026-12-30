@@ -127,6 +127,7 @@ sources/            内置书源 JSON 配置
 ## 技术说明
 
 - 前端使用原生 HTML、CSS 和 JavaScript，没有引入前端框架
+- Liquid Glass 视觉层参考 [`liquid-glass-react`](https://github.com/rdev/liquid-glass-react)，将折射、边缘高光、指针追踪和内容层分离改写为原生 CSS/JavaScript
 - HTML 解析使用 Cheerio
 - 本地书籍和在线缓存使用 IndexedDB
 - 书架、书签、阅读设置和筛选记忆使用浏览器本地存储
