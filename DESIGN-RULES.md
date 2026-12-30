@@ -69,3 +69,13 @@
 - [cmdk](https://github.com/dip/cmdk) 参考 `Ctrl/Cmd + K` 命令面板的搜索、上下键移动和回车执行。
 - [react-toggle-dark-mode](https://github.com/JoseRFelix/react-toggle-dark-mode) 参考主题切换的短暂过渡，不使用发光或蓝紫渐变。
 - [Apache ECharts](https://github.com/apache/echarts) 暂不接入。书架当前没有需要图表表达的真实数据，避免为装饰添加依赖。
+
+## Liquid Glass 的拾页适配
+
+参考 Apple 的 [Materials 指南](https://developer.apple.com/design/human-interface-guidelines/materials) 和 [Liquid Glass 技术概览](https://developer.apple.com/documentation/technologyoverviews/liquid-glass)，拾页只把玻璃材质用于功能层。
+
+- 底部导航、搜索入口、阅读工具栏和对话框可以使用半透明、模糊和细内高光。
+- 书籍封面、正文、章节目录和详情信息保持稳定的实心表面，避免玻璃背景降低可读性。
+- 玻璃层要保留清晰的文字对比度，颜色只做轻微上下文融合，不依赖彩色光效表达状态。
+- 内外圆角保持同心关系，浮层与窗口边缘留出 8 至 16 像素呼吸空间。
+- 尊重减少透明度、增加对比度和减少动效设置，在不支持模糊时回退到不透明表面。

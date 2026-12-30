@@ -490,6 +490,28 @@ body.is-reading{background:var(--reader-bg)}
  .is-reading .reader p{font-size:17px}
 }
 
+/* Liquid Glass pass for floating controls and navigation. Content surfaces stay solid so text remains calm and legible. */
+:root{--glass-surface:color-mix(in srgb,var(--page) 70%,transparent);--glass-border:color-mix(in srgb,var(--ink) 13%,transparent);--glass-highlight:rgba(255,255,255,.72)}
+@supports not (background:color-mix(in srgb,white,transparent)){:root{--glass-surface:rgba(250,250,248,.82);--glass-border:rgba(35,53,44,.14)}}
+.site-header{background:var(--glass-surface);border-bottom:1px solid var(--glass-border);backdrop-filter:blur(22px) saturate(1.18);-webkit-backdrop-filter:blur(22px) saturate(1.18);box-shadow:0 1px 0 var(--glass-highlight),0 10px 30px rgba(35,53,44,.035)}
+.site-header::after{content:"";position:absolute;inset:0;pointer-events:none;border-bottom:1px solid rgba(255,255,255,.42);opacity:.55}
+.search-dock form{background:var(--glass-surface);border-color:var(--glass-border);box-shadow:inset 0 1px 0 var(--glass-highlight),0 6px 18px rgba(35,53,44,.06);backdrop-filter:blur(18px) saturate(1.12);-webkit-backdrop-filter:blur(18px) saturate(1.12)}
+.mode-switch button,.site-header nav button{transition:background-color 180ms ease,color 180ms ease,box-shadow 180ms ease,transform 180ms ease}
+.mode-switch button:hover,.site-header nav button:hover{background:color-mix(in srgb,var(--surface) 58%,transparent);box-shadow:inset 0 1px 0 var(--glass-highlight),0 3px 10px rgba(35,53,44,.06)}
+.app-dock{background:var(--glass-surface);border-top:1px solid var(--glass-border);box-shadow:inset 0 1px 0 var(--glass-highlight),0 -12px 30px rgba(35,53,44,.08);backdrop-filter:blur(24px) saturate(1.18);-webkit-backdrop-filter:blur(24px) saturate(1.18)}
+.app-dock::before{content:"";position:absolute;left:50%;top:0;width:min(420px,55vw);height:1px;transform:translateX(-50%);background:linear-gradient(90deg,transparent,rgba(255,255,255,.85),transparent);pointer-events:none}
+.app-dock button{transition:color 180ms ease,transform 180ms ease,background-color 180ms ease}
+.app-dock button:hover{transform:translateY(-2px);background:color-mix(in srgb,var(--surface) 55%,transparent);border-radius:14px}
+.app-dock button[aria-current=page]{background:color-mix(in srgb,var(--surface) 62%,transparent);border-radius:14px;box-shadow:inset 0 1px 0 var(--glass-highlight)}
+.is-reading .toolbar{background:color-mix(in srgb,var(--reader-bg) 72%,transparent);border-color:var(--glass-border);box-shadow:inset 0 1px 0 var(--glass-highlight),0 12px 32px rgba(35,53,44,.12);backdrop-filter:blur(24px) saturate(1.18);-webkit-backdrop-filter:blur(24px) saturate(1.18)}
+.is-reading .toolbar>button{background:color-mix(in srgb,var(--reader-bg) 48%,transparent);border-color:var(--glass-border);box-shadow:inset 0 1px 0 var(--glass-highlight)}
+.is-reading .toolbar>button:hover{background:color-mix(in srgb,var(--accent-soft) 72%,transparent)}
+.command-palette{background:color-mix(in srgb,var(--surface) 78%,transparent);border-color:var(--glass-border);box-shadow:inset 0 1px 0 var(--glass-highlight),0 28px 90px rgba(35,53,44,.24);backdrop-filter:blur(28px) saturate(1.2);-webkit-backdrop-filter:blur(28px) saturate(1.2)}
+.command-palette-panel{background:transparent}
+.reader-settings{background:color-mix(in srgb,var(--surface) 88%,transparent);border-color:var(--glass-border);box-shadow:inset 0 1px 0 var(--glass-highlight),0 24px 100px var(--scrim);backdrop-filter:blur(24px) saturate(1.15);-webkit-backdrop-filter:blur(24px) saturate(1.15)}
+@media(prefers-reduced-transparency:reduce){.site-header,.search-dock form,.app-dock,.is-reading .toolbar,.command-palette,.reader-settings{background:var(--surface);backdrop-filter:none;-webkit-backdrop-filter:none}}
+@media(prefers-reduced-motion:reduce){.app-dock button,.mode-switch button,.site-header nav button{transition:none!important}}
+
 
 
 

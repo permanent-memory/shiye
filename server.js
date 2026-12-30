@@ -428,7 +428,8 @@ return http.createServer(async(req,res)=>{
   const target=q.get('url'); const s=sources.find(s=>{try{imageAllowed(target,s);return true;}catch{return false;}});
   if(!s) return json(res,400,{error:'只允许代理已配置书源的图片'});
   const url=imageAllowed(target,s),referer=s.baseUrl+'/';
-  const result=await trackedSource(s,'image',async()=>{const image=s.needsBrowserForImage||s.discover?.needsBrowser?await browserImage(url,referer):await request(url,{direct:!!s.direct,headers:{...s.headers,Referer:referer}});if(!isImageBuffer(image.buffer))throw new Error('上游未返回图片');return image;});
+  const needsBrowserForImage=s.needsBrowserForImage??!!s.discover?.needsBrowser;
+  const result=await trackedSource(s,'image',async()=>{const image=needsBrowserForImage?await browserImage(url,referer):await request(url,{direct:!!s.direct,headers:{...s.headers,Referer:referer}});if(!isImageBuffer(image.buffer))throw new Error('上游未返回图片');return image;});
   return sendImage(res,result.buffer,result.type);
  }
  if(['/api/book','/api/detail','/api/catalog','/api/chapter','/api/content'].includes(u.pathname)){

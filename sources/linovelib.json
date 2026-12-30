@@ -727,6 +727,7 @@
     "unavailable": ".center-note"
   },
   "kind": "light",
+  "needsBrowserForImage": false,
   "imageHosts": [
     "readpai.com"
   ]

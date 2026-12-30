@@ -44,6 +44,8 @@
 | --- | --- | --- | --- |
 | ![首页](docs/screenshots/home-desktop-redesign.png) | ![书架](docs/screenshots/shelf-desktop-redesign.png) | ![详情页](docs/screenshots/detail-desktop-redesign.png) | ![阅读器](docs/screenshots/reader-desktop-redesign.png) |
 
+哔哩轻小说封面代理和 Liquid Glass 功能层验收截图。![哔哩轻小说封面](docs/screenshots/linovelib-covers-liquid-glass.png) ![Liquid Glass 首页](docs/screenshots/home-desktop-liquid-glass.png)
+
 ## 功能
 
 - 网文和轻小说双模式
