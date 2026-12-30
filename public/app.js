@@ -427,7 +427,7 @@ function coverElement(book){
  categoryBadge(slot,book.category);coverTasks.set(slot,{slot,book});return slot;
 }
 function observeCovers(){
- if(!coverObserver)coverObserver=new IntersectionObserver(entries=>{for(const entry of entries){if(!entry.isIntersecting)continue;coverObserver.unobserve(entry.target);coverQueue.push(coverTasks.get(entry.target));}pumpCovers();},{rootMargin:'0px'});
+ if(!coverObserver)coverObserver=new IntersectionObserver(entries=>{for(const entry of entries){if(!entry.isIntersecting)continue;coverObserver.unobserve(entry.target);coverQueue.push(coverTasks.get(entry.target));}pumpCovers();},{rootMargin:'640px 0px'});
  view.querySelectorAll('.book-cover').forEach(slot=>coverObserver.observe(slot));
 }
 let viewVersion=0;
