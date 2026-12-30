@@ -56,6 +56,20 @@
 | --- | --- | --- | --- |
 | ![本轮电脑端首页](docs/screenshots/fixes-home-desktop.png) | ![本轮电脑端阅读器](docs/screenshots/fixes-reader-desktop.png) | ![插图查看器](docs/screenshots/fixes-reader-image-viewer-desktop.png) | ![本轮手机端首页](docs/screenshots/fixes-home-mobile.png) |
 
+### 完整回归截图
+
+这组截图来自最新源码服务的电脑、平板和手机窗口。阅读器截图专门检查了工具栏自动隐藏、正文宽度、移动端留白和插图查看器。
+
+| 电脑端首页 | 平板端首页 | 手机端首页 |
+| --- | --- | --- |
+| ![回归电脑端首页](docs/screenshots/audit-home-desktop.png) | ![回归平板端首页](docs/screenshots/audit-home-tablet.png) | ![回归手机端首页](docs/screenshots/audit-home-mobile.png) |
+
+| 电脑端阅读器 | 平板端阅读器 | 手机端阅读器 |
+| --- | --- | --- |
+| ![回归电脑端阅读器](docs/screenshots/audit-reader-desktop.png) | ![回归平板端阅读器](docs/screenshots/audit-reader-tablet.png) | ![回归手机端阅读器](docs/screenshots/audit-reader-mobile.png) |
+
+![回归插图查看器](docs/screenshots/audit-reader-viewer-desktop.png)
+
 ## 功能
 
 - 网文和轻小说双模式

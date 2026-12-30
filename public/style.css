@@ -676,6 +676,11 @@ button.liquid-glass-control:focus-visible{outline:2px solid var(--liquid-blue);o
  .is-reading .nav{max-width:900px}
 }
 
+/* Reserve room for the viewport dock so the last row of a page stays
+   reachable instead of ending underneath the fixed navigation. */
+@media(min-width:701px){main{padding-bottom:120px}}
+body:not(.is-reading)>.app-dock+footer{padding-bottom:110px}
+
 /* Clickable chapter illustrations open in the image viewer. */
 .reader-illustration{cursor:zoom-in;outline-offset:4px}
 .reader-illustration:focus-visible{outline:2px solid var(--liquid-blue)}
@@ -693,7 +698,8 @@ button.liquid-glass-control:focus-visible{outline:2px solid var(--liquid-blue);o
 /* The reader toolbar is a single floating glass sheet.  It stays flush with
    the viewport edge, reveals with a short damped slide, and never blurs the
    reading surface underneath it. */
-.is-reading .toolbar{top:max(0px,env(safe-area-inset-top));overflow:hidden;backdrop-filter:blur(26px) saturate(1.22);-webkit-backdrop-filter:blur(26px) saturate(1.22);transition:transform 230ms cubic-bezier(.22,.9,.35,1.05),opacity 170ms ease;will-change:transform,opacity}
+.is-reading .toolbar{top:max(0px,env(safe-area-inset-top));overflow:hidden;backdrop-filter:blur(26px) saturate(1.22);-webkit-backdrop-filter:blur(26px) saturate(1.22);transition:transform 230ms cubic-bezier(.22,.9,.35,1.05),opacity 170ms ease,visibility 0s linear 230ms;will-change:transform,opacity;visibility:hidden}
+.is-reading.reader-toolbar-visible .toolbar{visibility:visible;transition-delay:0s}
 @media(max-width:559px){.is-reading .toolbar{width:calc(100% - 16px);border-radius:0 0 14px 14px}}
 
 

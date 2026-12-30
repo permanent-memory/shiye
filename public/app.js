@@ -8,7 +8,8 @@ function setBackVisible(visible){if(backButton)backButton.hidden=!visible;docume
 let suppressHistory=false;
 function commitRoute(route,replace=false){
  const current=history.state?.shiye;if(current&&JSON.stringify(current)===JSON.stringify(route))return;
- const state={shiye:route};if(replace||!current)history.replaceState(state,'',location.href);else history.pushState(state,'',location.href);
+ const state={shiye:route};
+ if(suppressHistory||replace||!current)history.replaceState(state,'',location.href);else history.pushState(state,'',location.href);
 }
 function currentDiscoverRoute(){return {view:'discover',mode:readerMode,source:discoverState.source,category:discoverState.category,page:discoverState.page,facets:{...discoverState.facets}};}
 async function restoreRoute(route){
@@ -42,7 +43,12 @@ function restoreBookList(){
  if(context.type==='shelf'){setMode('shelf');showShelf();return;}
  showDiscover();
 }
-if(backButton)backButton.onclick=()=>{if(document.body.classList.contains('is-reading'))returnToBookDetails();else if(activeView==='book')restoreBookList();else if(history.state?.shiye)history.back();else restoreBookList();};
+if(backButton)backButton.onclick=()=>{
+ if(document.body.classList.contains('is-reading')){returnToBookDetails();return;}
+ if(activeView==='book'&&history.state?.shiye?.view==='book'&&history.length>1){history.back();return;}
+ if(activeView==='book'){restoreBookList();return;}
+ if(history.state?.shiye&&history.length>1)history.back();else restoreBookList();
+};
 function stored(key,fallback){try{return JSON.parse(localStorage.getItem(key))||fallback;}catch{return fallback;}}
 let shelf=stored('shelf',[]);if(!Array.isArray(shelf))shelf=[];shelf=shelf.filter(b=>b&&typeof b.name==='string'&&typeof b.url==='string'&&typeof b.source==='string').map((b,i)=>({...b,addedAt:Number.isFinite(b.addedAt)?b.addedAt:Date.now()+i})); document.body.dataset.theme=stored('theme','light');
 let bookmarks=stored('bookmarks',[]);if(!Array.isArray(bookmarks))bookmarks=[];
@@ -161,8 +167,10 @@ function updateReaderSettings(changes){
  applyReaderSettings();
 }
 let readerToolbarTimer;
-function revealReaderToolbar(){if(!document.body.classList.contains('is-reading'))return;clearTimeout(readerToolbarTimer);document.body.classList.add('reader-toolbar-visible');readerToolbarTimer=setTimeout(()=>document.body.classList.remove('reader-toolbar-visible'),1400);}
-function stopReaderPresentation(){resetReaderGestures();clearTimeout(readerToolbarTimer);cancelAnimationFrame(readerAutoFrame);readerAutoFrame=0;readerAutoLock=false;document.body.classList.remove('is-reading','reader-toolbar-visible');document.body.dataset.theme=readerSiteTheme;if(readerSettingsDialog?.open)readerSettingsDialog.close();}
+function hideReaderToolbar(){if(document.activeElement?.closest?.('.toolbar')){readerToolbarTimer=setTimeout(hideReaderToolbar,500);return;}document.body.classList.remove('reader-toolbar-visible');}
+function revealReaderToolbar(){if(!document.body.classList.contains('is-reading'))return;clearTimeout(readerToolbarTimer);document.body.classList.add('reader-toolbar-visible');readerToolbarTimer=setTimeout(hideReaderToolbar,1400);}
+function closeReaderDialogs(){document.querySelectorAll('dialog[open]').forEach(dialog=>{try{dialog.close();}catch{dialog.removeAttribute('open');}});}
+function stopReaderPresentation(){resetReaderGestures();clearTimeout(readerToolbarTimer);cancelAnimationFrame(readerAutoFrame);readerAutoFrame=0;readerAutoLock=false;closeReaderDialogs();document.body.classList.remove('is-reading','reader-toolbar-visible');document.body.dataset.theme=readerSiteTheme;}
 function syncReaderSettingsPanel(){
  if(!readerSettingsDialog)return;
  readerSettingsDialog.querySelectorAll('[data-reader-setting]').forEach(input=>{const value=readerSettings[input.dataset.readerSetting];if(input.type==='checkbox')input.checked=value;else input.value=String(value);});
@@ -222,9 +230,10 @@ function queueReaderAutoNext(event){
 }
 window.addEventListener('scroll',queueReaderAutoNext,{passive:true});window.addEventListener('wheel',queueReaderAutoNext,{passive:true});
 async function api(route,params={},options={}){const r=await fetch('/api/'+route+'?'+new URLSearchParams(params),options);const data=await r.json();if(!r.ok)throw new Error(data.error);return data;}
-function dismissError(){document.querySelector('#error-banner').hidden=true;document.body.classList.remove('has-feedback');}
-function showError(message){document.querySelector('#error-message').textContent=message;document.querySelector('#error-banner').hidden=false;document.body.classList.add('has-feedback');}
-function error(e){status.textContent='加载失败 · '+(e?.message||'请重试或切换书源');showError(e?.message||'请求失败，请重试或切换书源。');}
+let errorRetryAction=null;
+function dismissError(){document.querySelector('#error-banner').hidden=true;document.body.classList.remove('has-feedback');errorRetryAction=null;const retry=document.querySelector('#error-retry');if(retry)retry.hidden=true;}
+function showError(message,retryAction){document.querySelector('#error-message').textContent=message;document.querySelector('#error-banner').hidden=false;document.body.classList.add('has-feedback');errorRetryAction=typeof retryAction==='function'?retryAction:null;const retry=document.querySelector('#error-retry');if(retry){retry.hidden=!errorRetryAction;retry.onclick=()=>{const action=errorRetryAction;dismissError();action?.();};}}
+function error(e,retryAction){status.textContent='加载失败 · '+(e?.message||'请重试或切换书源');showError(e?.message||'请求失败，请重试或切换书源。',retryAction);}
 function emptyState(title,description,label,action){const section=node('section','','empty-state');section.append(node('h2',title),node('p',description));if(label&&action)section.append(button(label,action));return section;}
 function showLoading(kind='search'){
  resetCovers();view.replaceChildren();view.setAttribute('aria-busy','true');const grid=node('div','',kind==='discover'?'discover-grid loading-grid':'grid loading-grid');grid.setAttribute('aria-busy','true');grid.setAttribute('aria-label','正在加载书单');
@@ -266,6 +275,11 @@ view.addEventListener('dragover',event=>{if(activeView!=='import'||!event.dataTr
 view.addEventListener('dragleave',event=>{if(!view.contains(event.relatedTarget))document.body.classList.remove('is-dragging');});
 view.addEventListener('drop',event=>{if(activeView!=='import'){document.body.classList.remove('is-dragging');return;}const files=droppedLocalFiles(event.dataTransfer);if(!files.length){document.body.classList.remove('is-dragging');return;}event.preventDefault();document.body.classList.remove('is-dragging');importLocalFiles(files).catch(error);});
 function scrollRange(){const el=document.scrollingElement||document.documentElement;return Math.max(0,el.scrollHeight-el.clientHeight);}
+function waitForVisibleReaderImages(article,timeout=900){
+ const images=[...(article?.querySelectorAll('img')||[])].filter(image=>!image.complete&&image.getBoundingClientRect().top<window.innerHeight*2);
+ if(!images.length)return Promise.resolve();
+ return Promise.race([Promise.all(images.map(image=>new Promise(resolve=>{image.addEventListener('load',resolve,{once:true});image.addEventListener('error',resolve,{once:true});}))),new Promise(resolve=>setTimeout(resolve,timeout))]);
+}
 function flushProgress(){
  clearTimeout(progressTimer);progressTimer=null;
  if(!activeReading||!document.querySelector('.reader'))return;
@@ -641,6 +655,7 @@ function openIllustrationViewer(block){
   const caption=node('p','','image-viewer-caption');imageViewerDialog.append(toolbar,stage,caption);document.body.append(imageViewerDialog);
   imageViewerDialog._image=image;imageViewerDialog._caption=caption;
   image.addEventListener('click',()=>setImageViewerZoom(Number(imageViewerDialog.dataset.zoom||1)>1?1:2));
+  image.addEventListener('error',()=>{imageViewerDialog._caption.textContent='插图暂时无法加载，请检查书源图片地址';});
   imageViewerDialog.addEventListener('click',event=>{if(event.target===imageViewerDialog)closeImageViewer();});
   imageViewerDialog.addEventListener('close',()=>{image.style.transform='scale(1)';imageViewerDialog.classList.remove('is-zoomed');});
  }
@@ -650,11 +665,15 @@ function openIllustrationViewer(block){
 }
 function readerIllustration(block){
  const figure=node('figure','','reader-illustration'),img=document.createElement('img');
+ const rawUrl=String(block.url||'');
  img.alt=block.alt||'章节插画';img.loading='lazy';img.decoding='async';img.tabIndex=0;img.setAttribute('role','button');img.setAttribute('aria-label','点击放大插图');
- img.src=illustrationSource(block.url);
- const open=()=>{if(!figure.classList.contains('is-failed'))openIllustrationViewer(block);};
+ img.src=illustrationSource(rawUrl);
+ const open=()=>{if(!figure.classList.contains('is-failed'))openIllustrationViewer({...block,url:img.dataset.viewerUrl||block.url});};
  figure.addEventListener('click',open);img.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();open();}});
- img.onerror=()=>{figure.classList.add('is-failed');if(!figure.querySelector('figcaption'))figure.append(node('figcaption','插画暂时无法加载'));};
+ img.onerror=()=>{
+  if(!img.dataset.directTried&&/^https?:\/\//i.test(rawUrl)){img.dataset.directTried='1';img.dataset.viewerUrl=rawUrl;img.src=rawUrl;return;}
+  figure.classList.add('is-failed');if(!figure.querySelector('figcaption'))figure.append(node('figcaption','插画暂时无法加载，可尝试更换书源或稍后重试'));
+ };
  figure.append(img);return figure;
 }
 async function read(index,restoreRatio=0){
@@ -665,17 +684,17 @@ async function read(index,restoreRatio=0){
   const fromName=sources.find(s=>s.id===data.switchedFrom)?.name||data.switchedFrom;
   if(data.switchedFrom&&data.resolvedBook){currentBook=data.resolvedBook;index=data.chapterIndex;}
   currentIndex=index;leaveReading();document.body.classList.add('is-reading');applyReaderSettings();dismissError();resetCovers();view.removeAttribute('aria-busy');view.replaceChildren();setPageTitle(data.title||currentBook.chapters[index].name);
-  const bar=node('div','','toolbar'),settings=button('设置',openReaderSettings);settings.dataset.openReaderSettings='';settings.setAttribute('aria-haspopup','dialog');settings.setAttribute('aria-controls','reader-settings');
-   const addBookmark=button('☆ 添加书签',addCurrentBookmark);addBookmark.dataset.addBookmark='';bar.addEventListener('pointerenter',revealReaderToolbar);bar.addEventListener('focusin',revealReaderToolbar);bar.append(button('← 返回目录',returnToBookDetails),button('章节目录',openChapterDrawer),addBookmark,button('书签列表',openBookmarksDrawer),node('span',`第 ${index+1} / ${currentBook.chapters.length} 章`,'chapter-count'),settings);
+  const bar=node('div','','toolbar');bar.setAttribute('role','toolbar');bar.setAttribute('aria-label','阅读工具栏');const settings=button('设置',openReaderSettings);settings.dataset.openReaderSettings='';settings.setAttribute('aria-haspopup','dialog');settings.setAttribute('aria-controls','reader-settings');
+   const back=button('← 返回目录',returnToBookDetails);back.setAttribute('aria-label','返回章节目录');const chapters=button('章节目录',openChapterDrawer);chapters.setAttribute('aria-haspopup','dialog');chapters.setAttribute('aria-controls','chapter-drawer');const addBookmark=button('☆ 添加书签',addCurrentBookmark);addBookmark.dataset.addBookmark='';const bookmarksButton=button('书签列表',openBookmarksDrawer);bookmarksButton.setAttribute('aria-haspopup','dialog');bookmarksButton.setAttribute('aria-controls','bookmark-drawer');bar.addEventListener('pointerenter',revealReaderToolbar);bar.addEventListener('focusin',revealReaderToolbar);bar.append(back,chapters,addBookmark,bookmarksButton,node('span',`第 ${index+1} / ${currentBook.chapters.length} 章`,'chapter-count'),settings);
   const article=node('article','','reader');article.tabIndex=0;article.setAttribute('aria-label','正文');
   if(data.switchedFrom){const notice=node('p',`已从『${fromName}』切换到『${data.sourceName}』`,'source-notice');notice.setAttribute('role','status');article.append(notice);}
   article.append(node('h1',data.title||currentBook.chapters[index].name));if(data.pdfData){const frame=node('iframe','','pdf-reader');frame.src=data.pdfData;frame.title=currentBook.name+' PDF 正文';article.append(frame);}else{const blocks=Array.isArray(data.blocks)&&data.blocks.length?data.blocks:(data.paragraphs||[]).map(text=>({type:'text',text}));blocks.forEach(block=>{if(block?.type==='image'&&block.url)article.append(readerIllustration(block));else if(typeof block==='string')article.append(node('p',block));else if(block?.text)article.append(node('p',block.text));});}
    const nav=node('div','','nav'),prev=button('← 上一章',()=>read(currentIndex-1)),next=button('下一章 →',()=>read(currentIndex+1));prev.disabled=index===0;next.disabled=index===currentBook.chapters.length-1;
    nav.append(prev,node('span',`第 ${index+1} / ${currentBook.chapters.length} 章`,'chapter-count'),next);view.append(bar,article,nav);document.body.classList.remove('reader-toolbar-visible');commitRoute({view:'reader',mode:readerMode,source:currentBook.source,url:currentBook.url,chapterIndex:index,scrollRatio:restoreRatio||0});status.textContent=(data.stale?'显示最近缓存内容 · ':'')+`${index+1} / ${currentBook.chapters.length}`;
   window.scrollTo(0,0);recordChapter(index,previousBook);
-  if(restoreRatio>0){await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));if(version!==viewVersion)return false;window.scrollTo(0,Math.min(1,restoreRatio)*scrollRange());flushProgress();}
+  if(restoreRatio>0){await waitForVisibleReaderImages(article);await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));if(version!==viewVersion)return false;window.scrollTo(0,Math.min(1,restoreRatio)*scrollRange());flushProgress();}
   resetReaderGestures();return true;
- }catch(e){if(currentBook?.source!=='local')markSourceHealth(currentBook?.source,false,e.message);if(version===viewVersion)error(new Error((sources.find(s=>s.id===currentBook?.source)?.name||currentBook?.source||'书源')+'：'+e.message));return false;}finally{if(version===viewVersion)busy=false;}
+ }catch(e){if(currentBook?.source!=='local')markSourceHealth(currentBook?.source,false,e.message);if(version===viewVersion){const message=new Error((sources.find(s=>s.id===currentBook?.source)?.name||currentBook?.source||'书源')+'：'+e.message);error(message,()=>read(index,restoreRatio));}return false;}finally{if(version===viewVersion)busy=false;}
 }
 
 document.querySelector('#search').onsubmit=async e=>{
@@ -693,7 +712,7 @@ document.querySelectorAll('[data-reader-mode]').forEach(b=>b.onclick=()=>{if(b.d
 document.querySelector('#shelf').onclick=async()=>{await sourcesReady;pendingDiscoveryReturn=false;setMode('shelf');showShelf();};
 document.querySelectorAll('[data-dock-view]').forEach(button=>button.onclick=async()=>{const target=button.dataset.dockView;if(target==='settings'){showSettings();return;}if(target==='import'){showImport();return;}await sourcesReady;pendingDiscoveryReturn=false;if(target==='shelf'){setMode('shelf');showShelf();}else showDiscover();});
 document.addEventListener('keydown',e=>{const target=e.target instanceof Element?e.target:null;if(!readerSettings.keyboard||!readingGestureAllowed()||e.defaultPrevented||e.repeat||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||target?.closest('input,select,textarea,[contenteditable]')||!window.getSelection()?.isCollapsed)return;if(e.key==='ArrowLeft'){e.preventDefault();read(currentIndex-1);}if(e.key==='ArrowRight'){e.preventDefault();read(currentIndex+1);}});
-document.addEventListener('keydown',e=>{const target=e.target instanceof Element?e.target:null;if(e.key!=='Escape'||readerSettingsDialog?.open||target?.closest('input,select,textarea,[contenteditable]'))return;if(document.body.classList.contains('is-reading')||activeView==='book'){e.preventDefault();document.body.classList.contains('is-reading')?returnToBookDetails():restoreBookList();}});
+document.addEventListener('keydown',e=>{const target=e.target instanceof Element?e.target:null;if(e.key!=='Escape'||target?.closest('input,select,textarea,[contenteditable]'))return;const dialog=target?.closest('dialog[open]')||document.querySelector('dialog[open]');if(dialog){e.preventDefault();dialog.close();return;}if(document.body.classList.contains('is-reading')||activeView==='book'){e.preventDefault();document.body.classList.contains('is-reading')?returnToBookDetails():restoreBookList();}});
 document.addEventListener('pointermove',event=>{if(!document.body.classList.contains('is-reading'))return;if(event.clientY<20)revealReaderToolbar();});
 document.querySelector('#error-dismiss').onclick=dismissError;
 let commandPalette;
