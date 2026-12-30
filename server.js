@@ -208,6 +208,23 @@ async function search(s,key) {
  cache.set(ck,{time:Date.now(),data:results}); return results;
 }
 function chapterNumber(name){const match=name.match(/第([0-9０-９一二三四五六七八九十百千万零〇两]+)[章回节話话－-]/);if(!match)return /序|楔子/.test(name)?0:Infinity;const t=match[1].normalize('NFKC');if(/^\d+$/.test(t))return Number(t);const digits={零:0,〇:0,一:1,二:2,两:2,三:3,四:4,五:5,六:6,七:7,八:8,九:9},units={十:10,百:100,千:1000,万:10000};let sum=0,value=0;for(const c of t){if(c in digits)value=digits[c];else{sum+=(value||1)*units[c];value=0;}}return sum+value;}
+function chapterBlocks($,container,s,filters){
+ const blocks=[],buffer=[];
+ const skipTags=new Set(['script','style','ins','iframe','noscript','form','button','nav']);
+ const blockTags=new Set(['address','article','blockquote','dd','div','dl','dt','figcaption','figure','footer','h1','h2','h3','h4','h5','h6','header','li','ol','p','pre','section','table','tr','ul']);
+ const flush=()=>{const text=buffer.join('').replace(/\u0000/g,'').replace(/\s+/g,' ').trim();buffer.length=0;if(!text||filters.some(re=>re.test(text)))return;blocks.push({type:'text',text});};
+ const imageSource=attrs=>attrs['data-src']||attrs['data-original']||attrs['data-lazy-src']||attrs['data-image']||attrs.src||String(attrs.srcset||'').split(/[\s,]+/)[0]||'';
+ const walk=el=>{
+  if(el.type==='text'){buffer.push(el.data||'');return;}
+  if(el.type!=='tag')return;
+  const tag=String(el.name||'').toLowerCase();if(skipTags.has(tag))return;
+  if(blockTags.has(tag))flush();
+  if(tag==='br'){flush();return;}
+  if(tag==='img'){flush();const raw=imageSource(el.attribs||{});if(raw){try{blocks.push({type:'image',url:imageAllowed(raw,s),alt:String(el.attribs?.alt||'').trim()});}catch{}}return;}
+  (el.children||[]).forEach(walk);if(blockTags.has(tag))flush();
+ };
+ container.contents().each((_,el)=>walk(el));flush();return blocks;
+}
 async function detail(s,url){
  checkDeadline();url=allowed(url,s);const key=s.id+':'+url,hit=cached(metadataCache,key);if(hit)return hit;
  const $=await document(url,s); const r=s.detail.rules;
@@ -316,12 +333,11 @@ async function chapter(s,url) {
  if(s.content.decodeBase64Calls)container.find('script').each((_,el)=>{const html=[...$(el).text().matchAll(/qsbs\.bb\(\s*['"]([A-Za-z0-9+/=]+)['"]\s*\)/g)].map(m=>Buffer.from(m[1],'base64').toString('utf8')).join('');if(html)$(el).replaceWith(html);});
  if(s.content.removeSelectors)container.find(s.content.removeSelectors).remove();
  container.find('script,style,ins,iframe,noscript,form,button').remove(); container.find('br').replaceWith('\n');
- container.find('p,div').each((_,el)=>{$(el).prepend('\n').append('\n');});
  const filters=s.content.removeLinesMatching.map(v=>new RegExp(v,'i'));
- const paragraphs=container.text().replace(/\u0000/g,'').split(/\r?\n/).map(v=>v.trim()).filter(v=>v&&!filters.some(re=>re.test(v)));
+ const blocks=chapterBlocks($,container,s,filters),paragraphs=blocks.filter(block=>block.type==='text').map(block=>block.text);
  if(!paragraphs.length) throw new Error('正文容器内没有有效内容');
  if(/沒[有无]可閱讀的章節|没有可阅读的章节|审[核查]未通过|審[核查]未通過|需要足[夠够]的[權权]限/.test(paragraphs.join('')))throw new Error('上游暂不提供本章节：正文为权限或审核提示');
- return {title,paragraphs,content:paragraphs.join('\n\n')};
+ return {title,paragraphs,blocks,content:paragraphs.join('\n\n')};
 }
 
 function normalize(value){return (value||'').normalize('NFKC').toLowerCase().replace(/[\s\p{P}\p{S}]/gu,'');}

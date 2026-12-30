@@ -519,6 +519,12 @@ body.is-reading{background:var(--reader-bg)}
  --control-sm:32px;
  --control-md:40px;
  --control-lg:48px;
+ --spring-press-omega:16;
+ --spring-press-zeta:.6;
+ --spring-hover-x-omega:17;
+ --spring-hover-x-zeta:.42;
+ --spring-hover-y-omega:12;
+ --spring-hover-y-zeta:.34;
  --spring-press:cubic-bezier(.22,.92,.32,1.12);
  --spring-hover-x:cubic-bezier(.16,1.08,.28,1.04);
  --spring-hover-y:cubic-bezier(.2,1.12,.32,1.02);
@@ -597,6 +603,36 @@ main:has(.shelf-heading) .shelf-heading,.continue-section{border-radius:22px}
 .nav button:focus-visible,.detail-actions button:focus-visible,.shelf-backup-actions button:focus-visible{outline:2px solid var(--liquid-blue);outline-offset:2px}
 @media(prefers-reduced-motion:reduce){.site-header nav button,.mode-switch button,.search-dock button,.source-select,.category-chip,.facet-option,.facet-expand,.discover-pagination button,.shelf-backup-actions button,.shelf-actions button,.detail-actions button,.chapters button,.toolbar>button,.theme-controls button,.nav button,.command-palette-item,.reader-settings button,.settings-action-row button,.settings-source-actions button,.import-select-button,.bookmark-actions button{animation:none!important;transition:none!important}}
 @media(prefers-reduced-transparency:reduce){main:has(.discover-heading) .discover-heading,main:has(.discover-heading) .discover-filters,main:has(.shelf-heading) .shelf-heading,main:has(.shelf-heading) .continue-section,.detail,.reader-settings{background:var(--surface);backdrop-filter:none;-webkit-backdrop-filter:none}}
+
+/* Stable interaction response. One transform owns the whole gesture so hover and press never fight. */
+.site-header nav button,.mode-switch button,.search-dock button,.source-select,
+.category-chip,.facet-option,.facet-expand,.discover-pagination button,
+.shelf-backup-actions button,.shelf-actions button,.detail-actions button,
+.chapters button,.toolbar>button,.theme-controls button,.nav button,
+.command-palette-item,.reader-settings button,.settings-action-row button,
+.settings-source-actions button,.import-select-button,.bookmark-actions button,
+.reset-discover,.empty-state button,.app-dock button{animation:none!important;transition:transform 180ms var(--spring-hover-x),background-color 180ms ease,border-color 180ms ease,color 180ms ease,box-shadow 180ms ease}
+.site-header nav button:hover,.mode-switch button:hover,.search-dock button:hover,.source-select:hover,
+.category-chip:hover,.facet-option:hover,.facet-expand:hover,.discover-pagination button:hover,
+.shelf-backup-actions button:hover,.shelf-actions button:hover,.detail-actions button:hover,
+.chapters button:hover,.toolbar>button:hover,.theme-controls button:hover,.nav button:hover,
+.command-palette-item:hover,.reader-settings button:hover,.settings-action-row button:hover,
+.settings-source-actions button:hover,.import-select-button:hover,.bookmark-actions button:hover,
+.reset-discover:hover,.empty-state button:hover,.app-dock button:hover{animation:none!important;transform:translate3d(.5px,-1px,0)}
+.site-header nav button:active,.mode-switch button:active,.search-dock button:active,.source-select:active,
+.category-chip:active,.facet-option:active,.facet-expand:active,.discover-pagination button:active,
+.shelf-backup-actions button:active,.shelf-actions button:active,.detail-actions button:active,
+.chapters button:active,.toolbar>button:active,.theme-controls button:active,.nav button:active,
+.command-palette-item:active,.reader-settings button:active,.settings-action-row button:active,
+.settings-source-actions button:active,.import-select-button:active,.bookmark-actions button:active,
+.reset-discover:active,.empty-state button:active,.app-dock button:active{animation:none!important;transform:translate3d(0,0,0) scale(.97);transition-duration:90ms}
+
+/* Inline illustrations stay inside the reading measure and use the same image proxy as covers. */
+.reader-illustration{margin:2em auto;max-width:100%;text-align:center;text-indent:0}
+.reader-illustration img{display:block;width:auto;height:auto;max-width:100%;max-height:78vh;margin:0 auto;border-radius:12px;box-shadow:0 12px 28px rgba(35,53,44,.12);object-fit:contain}
+.reader-illustration figcaption{margin-top:8px;color:var(--muted);font:12px/1.5 system-ui,sans-serif}
+.reader-illustration.is-failed{padding:16px;border:1px dashed var(--line);border-radius:12px;background:var(--field)}
+@media(max-width:559px){.reader-illustration{margin:1.6em auto}.reader-illustration img{max-height:62vh;border-radius:10px}}
 
 
 

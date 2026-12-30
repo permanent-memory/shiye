@@ -64,10 +64,10 @@ async function clearRemoteCaches(){const db=await openLocalDb();if(!db)return;re
 async function cacheRemoteBook(book,onProgress=()=>{}){
  if(!book||book.source==='local')throw new Error('本地书籍不需要缓存');
  const cached=await getRemoteCache(book),fullBook=cached?.book||await api('book',{source:book.source,url:book.url});
- const record={key:remoteCacheKey(book),book:fullBook,chapters:Array.isArray(cached?.chapters)?cached.chapters:[],complete:false,cachedAt:Date.now(),lastError:'',failedIndex:-1};
+ const record={key:remoteCacheKey(book),book:fullBook,chapters:Array.isArray(cached?.chapters)?cached.chapters:[],complete:false,contentVersion:2,cachedAt:Date.now(),lastError:'',failedIndex:-1};
  await saveRemoteCache(record);onProgress(record.chapters.filter(Boolean).length,fullBook.chapters.length);
  for(let index=0;index<fullBook.chapters.length;index++){
-  if(record.chapters[index]?.paragraphs||record.chapters[index]?.pdfData){onProgress(index+1,fullBook.chapters.length);continue;}
+  if(record.chapters[index]?.pdfData||Array.isArray(record.chapters[index]?.blocks)){onProgress(index+1,fullBook.chapters.length);continue;}
   const chapter=fullBook.chapters[index];record.failedIndex=index;
   try{
    const data=await api('chapter',{source:fullBook.source,url:chapter.url,bookTitle:fullBook.name,chapterIndex:index,chapterTitle:chapter.name});
@@ -521,7 +521,7 @@ async function openBook(b,origin=null){
   cacheButton.disabled=true;
   try{
    const existing=await getRemoteCache(book);
-   if(existing?.complete){await deleteRemoteCache(book);book.offlineCached=false;cacheButton.textContent='缓存本书';status.textContent='已删除离线缓存';return;}
+   if(existing?.complete&&existing.contentVersion===2){await deleteRemoteCache(book);book.offlineCached=false;cacheButton.textContent='缓存本书';status.textContent='已删除离线缓存';return;}
    const total=book.chapters?.length||0,already=existing?.chapters?.filter(Boolean).length||0;status.textContent='正在缓存 '+already+' / '+total+' 章…';
    await cacheRemoteBook(book,(done,count)=>{status.textContent='正在缓存 '+done+' / '+count+' 章…';});book.offlineCached=true;book.offlineCacheComplete=true;cacheButton.textContent='删除离线缓存';status.textContent='已缓存整本书，可离线阅读';
   }catch(error){const partial=await getRemoteCache(book).catch(()=>null);const done=partial?.chapters?.filter(Boolean).length||0;status.textContent=done?'已保存 '+done+' 章，下次可继续缓存':'缓存失败';cacheButton.textContent=done?'继续缓存':'缓存本书';showError((done?'缓存已暂停：':'缓存失败：')+(error?.message||'网络请求失败'));}
@@ -573,11 +573,18 @@ function openChapterDrawer(){
  const render=()=>{const needle=search.value.trim().toLocaleLowerCase();list.replaceChildren();currentBook.chapters.forEach((c,i)=>{if(needle&&!c.name.toLocaleLowerCase().includes(needle))return;const item=button(`${i===currentIndex?'✓ ':''}${c.name}`,()=>{dialog.close();read(i);});item.className=i===currentIndex?'is-current':'';list.append(item);});if(!list.children.length)list.append(node('p','没有匹配的章节','chapter-empty'));};
  search.oninput=render;render();dialog.showModal();search.focus();
 }
+function readerIllustration(block){
+ const figure=node('figure','','reader-illustration'),img=document.createElement('img');
+ img.alt=block.alt||'章节插画';img.loading='lazy';img.decoding='async';
+ img.src=String(block.url||'').startsWith('data:image/')?block.url:'/api/image?'+new URLSearchParams({url:block.url});
+ img.onerror=()=>{figure.classList.add('is-failed');if(!figure.querySelector('figcaption'))figure.append(node('figcaption','插画暂时无法加载'));};
+ figure.append(img);return figure;
+}
 async function read(index,restoreRatio=0){
  if(busy||!currentBook||index<0||index>=currentBook.chapters.length)return false;
  resetReaderGestures();flushProgress();const previousBook=currentBook,version=++viewVersion;busy=true;status.textContent='正在读取章节…';
  try{
-  const c=currentBook.chapters[index],cached=currentBook.source==='local'?null:await getRemoteCache(currentBook),cachedChapter=cached?.chapters?.[index];if(currentBook.source!=='local'&&currentBook.offlineCached&&!cachedChapter)throw new Error('当前章节尚未缓存，请恢复网络后再读取');const data=currentBook.source==='local'?{title:c.name,paragraphs:c.paragraphs||String(c.content||'').split(/\n+/),pdfData:c.pdfData||'',source:'local',sourceName:'本地书籍'}:cachedChapter?.paragraphs||cachedChapter?.pdfData?cachedChapter:await api('chapter',{source:currentBook.source,url:c.url,bookTitle:currentBook.name,chapterIndex:index,chapterTitle:c.name});if(currentBook.source!=='local')markSourceHealth(currentBook.source,true);if(version!==viewVersion)return false;
+  const c=currentBook.chapters[index],cached=currentBook.source==='local'?null:await getRemoteCache(currentBook),cachedChapter=cached?.chapters?.[index];if(currentBook.source!=='local'&&currentBook.offlineCached&&!cachedChapter)throw new Error('当前章节尚未缓存，请恢复网络后再读取');const useCached=currentBook.source==='local'?false:cachedChapter?.pdfData||Array.isArray(cachedChapter?.blocks)||(currentBook.offlineCached&&Array.isArray(cachedChapter?.paragraphs));const data=currentBook.source==='local'?{title:c.name,paragraphs:c.paragraphs||String(c.content||'').split(/\n+/),pdfData:c.pdfData||'',source:'local',sourceName:'本地书籍'}:useCached?cachedChapter:await api('chapter',{source:currentBook.source,url:c.url,bookTitle:currentBook.name,chapterIndex:index,chapterTitle:c.name});if(currentBook.source!=='local')markSourceHealth(currentBook.source,true);if(version!==viewVersion)return false;
   const fromName=sources.find(s=>s.id===data.switchedFrom)?.name||data.switchedFrom;
   if(data.switchedFrom&&data.resolvedBook){currentBook=data.resolvedBook;index=data.chapterIndex;}
   currentIndex=index;leaveReading();document.body.classList.add('is-reading');applyReaderSettings();dismissError();resetCovers();view.removeAttribute('aria-busy');view.replaceChildren();setPageTitle(data.title||currentBook.chapters[index].name);
@@ -585,7 +592,7 @@ async function read(index,restoreRatio=0){
    const addBookmark=button('☆ 添加书签',addCurrentBookmark);addBookmark.dataset.addBookmark='';bar.addEventListener('pointerenter',revealReaderToolbar);bar.addEventListener('focusin',revealReaderToolbar);bar.append(button('← 返回目录',returnToBookDetails),button('章节目录',openChapterDrawer),addBookmark,button('书签列表',openBookmarksDrawer),node('span',`第 ${index+1} / ${currentBook.chapters.length} 章`,'chapter-count'),settings);
   const article=node('article','','reader');article.tabIndex=0;article.setAttribute('aria-label','正文');
   if(data.switchedFrom){const notice=node('p',`已从『${fromName}』切换到『${data.sourceName}』`,'source-notice');notice.setAttribute('role','status');article.append(notice);}
-  article.append(node('h1',data.title||currentBook.chapters[index].name));if(data.pdfData){const frame=node('iframe','','pdf-reader');frame.src=data.pdfData;frame.title=currentBook.name+' PDF 正文';article.append(frame);}else data.paragraphs.forEach(p=>article.append(node('p',p)));
+  article.append(node('h1',data.title||currentBook.chapters[index].name));if(data.pdfData){const frame=node('iframe','','pdf-reader');frame.src=data.pdfData;frame.title=currentBook.name+' PDF 正文';article.append(frame);}else{const blocks=Array.isArray(data.blocks)&&data.blocks.length?data.blocks:(data.paragraphs||[]).map(text=>({type:'text',text}));blocks.forEach(block=>{if(block?.type==='image'&&block.url)article.append(readerIllustration(block));else if(typeof block==='string')article.append(node('p',block));else if(block?.text)article.append(node('p',block.text));});}
    const nav=node('div','','nav'),prev=button('← 上一章',()=>read(currentIndex-1)),next=button('下一章 →',()=>read(currentIndex+1));prev.disabled=index===0;next.disabled=index===currentBook.chapters.length-1;
    nav.append(prev,node('span',`第 ${index+1} / ${currentBook.chapters.length} 章`,'chapter-count'),next);view.append(bar,article,nav);document.body.classList.remove('reader-toolbar-visible');commitRoute({view:'reader',mode:readerMode,source:currentBook.source,url:currentBook.url,chapterIndex:index,scrollRatio:restoreRatio||0});status.textContent=(data.stale?'显示最近缓存内容 · ':'')+`${index+1} / ${currentBook.chapters.length}`;
   window.scrollTo(0,0);recordChapter(index,previousBook);
