@@ -280,29 +280,37 @@ function applyDiscoverFacets(items,facets={}){
 async function discover(s,category,page,facets={}){
  const key=JSON.stringify([s.id,category,page,facets]);const hit=cached(discoverCache,key);if(hit)return hit;
   const d=s.discover,pageSize=d.pageSize||10,upstreamSize=d.upstreamPageSize||pageSize;
+  const shouldResolveMetadata=Array.isArray(d.resolveMetadataFields)&&d.resolveMetadataFields.length&&d.resolveMetadataFields.some(field=>{
+   const selected=facets[field],facet=d.facets?.find(item=>item.id===field),defaultValue=facet?.default??'0';
+   return selected!==undefined&&String(selected)!==String(defaultValue);
+  });
+  const discoverBaseUrl=d.baseUrl||s.baseUrl;
+  const requestSource=discoverBaseUrl===s.baseUrl?s:{...s,baseUrl:discoverBaseUrl,imageHosts:[...(s.imageHosts||[]),new URL(discoverBaseUrl).hostname]};
   const routeCategory=category??facets.category??'';
-  const configuredPattern=routeCategory&&d.pagePatternByCategory?.[routeCategory]||d.pagePattern;
-  const pattern=n=>absolute(configuredPattern.replaceAll('{id}',encodeURIComponent(routeCategory)).replaceAll('{page}',String(n)).replace(/\{([^{}]+)\}/g,(_,id)=>encodeURIComponent(facets[id]??'')),s);
+  const statusPattern=facets.status&&d.pagePatternByStatus?.[facets.status];
+  const configuredPattern=statusPattern||(routeCategory&&d.pagePatternByCategory?.[routeCategory]||d.pagePattern);
+  const routedStatus=statusPattern?(d.statusRouteLabels?.[facets.status]||''):'';
+  const pattern=n=>absolute(configuredPattern.replaceAll('{id}',encodeURIComponent(routeCategory)).replaceAll('{page}',String(n)).replace(/\{([^{}]+)\}/g,(_,id)=>encodeURIComponent(facets[id]??'')),requestSource);
  async function upstream(n){
   const cacheKey=JSON.stringify(['upstream',s.id,category,n,facets]);const hit=cached(discoverCache,cacheKey);if(hit)return hit;
-  const url=allowed(pattern(n),s);
+  const url=allowed(pattern(n),requestSource);
   let $, fallbackUsed=false;
   try{
    if(d.preferFallback&&d.fallback){
-    $=await document(allowed(absolute(d.fallback.url||'/',s),s),s);
+    $=await document(allowed(absolute(d.fallback.url||'/',requestSource),requestSource),requestSource);
     fallbackUsed=true;
-   }else $=d.needsBrowser?cheerio.load(d.browserNavigation?await pageHTML(s,url):await searchHTML(s,url,{method:'GET'})):await document(url,s);
+   }else $=d.needsBrowser?cheerio.load(d.browserNavigation?await pageHTML(requestSource,url):await searchHTML(requestSource,url,{method:'GET'})):await document(url,requestSource);
   }catch(error){
    if(!d.fallback){const staleBatch=stale(discoverCache,cacheKey);if(staleBatch)return {...staleBatch,stale:true};throw error;}
-   try{$=await document(allowed(absolute(d.fallback.url||'/',s),s),s);fallbackUsed=true;}
+   try{$=await document(allowed(absolute(d.fallback.url||'/',requestSource),requestSource),requestSource);fallbackUsed=true;}
    catch(fallbackError){const staleBatch=stale(discoverCache,cacheKey);if(staleBatch)return {...staleBatch,stale:true};throw fallbackError;}
   }
   const rules=fallbackUsed&&d.fallback.rules?d.fallback.rules:d.rules;
   const items=[],seen=new Set();
-  $(rules.list).each((_,el)=>{const name=rule($,el,rules.name),href=rule($,el,rules.url);if(!name||!href)return;const url=absolute(href,s);if(seen.has(url))return;seen.add(url);const item={name,url,cover:absolute(rule($,el,rules.cover),s)};for(const field of ['imprint','author','status','updated'])if(rules[field])item[field]=discoverField($,el,rules[field]);items.push(item);});
+  $(rules.list).each((_,el)=>{const name=rule($,el,rules.name),href=rule($,el,rules.url);if(!name||!href)return;const url=absolute(href,s);if(seen.has(url))return;seen.add(url);const item={name,url,cover:absolute(rule($,el,rules.cover),requestSource)};for(const field of ['imprint','author','status','updated'])if(rules[field])item[field]=discoverField($,el,rules[field]);if(routedStatus)item.status=routedStatus;items.push(item);});
   if(fallbackUsed&&d.fallback.genericNovelLinks){$('a[href^="/novel/"]').each((_,el)=>{const href=$(el).attr('href')||'',match=href.match(/^\/novel\/\d+(?:\.html)?$/);if(!match)return;const context=$(el).closest('.bookbox,.mind-book,.book-info,.itemInfo');const contextual=context.find('.bookname,.book-name,.book-title').first().text().replace(/\s+/g,' ').trim();const raw=$(el).text().replace(/\s+/g,' ').trim();const name=contextual||$(el).attr('title')||$(el).attr('aria-label')||raw||$(el).find('img').attr('alt')||'';if(!name||/^(立即阅读|开始阅读|阅读)$/.test(name))return;const url=absolute(href,s);if(seen.has(url))return;seen.add(url);items.push({name,url,cover:fallbackCoverUrl(s,d.fallback,href,context)});});}
-   if(d.resolveMetadataFields?.length){let cursor=0;await Promise.all(Array.from({length:Math.min(4,items.length)},async()=>{while(cursor<items.length){const item=items[cursor++];try{const metadata=(await detail(s,item.url)).data;for(const field of d.resolveMetadataFields){if(metadata[field])item[field]=metadata[field];}if(!item.cover&&metadata.cover)item.cover=metadata.cover;}catch{}}}));}
-   const rawItems=items.slice(),filteredItems=applyDiscoverFacets(rawItems,facets),hasNextPage=!fallbackUsed&&rawItems.length>0&&$('a[href]').toArray().some(el=>absolute($(el).attr('href'),s)===pattern(n+1));
+   if(shouldResolveMetadata){let cursor=0;await Promise.all(Array.from({length:Math.min(4,items.length)},async()=>{while(cursor<items.length){const item=items[cursor++];try{const metadata=(await detail(s,item.url)).data;for(const field of d.resolveMetadataFields){if(metadata[field])item[field]=metadata[field];}if(!item.cover&&metadata.cover)item.cover=metadata.cover;}catch{}}}));}
+   const rawItems=items.slice(),filteredItems=applyDiscoverFacets(rawItems,facets),hasNextPage=!fallbackUsed&&rawItems.length>0&&$('a[href]').toArray().some(el=>absolute($(el).attr('href'),requestSource)===pattern(n+1));
    return remember(discoverCache,cacheKey,{items:filteredItems,hasNextPage,fallback:fallbackUsed},60000);
  }
  const offset=(page-1)*pageSize,firstBatch=await upstream(1);
@@ -310,6 +318,10 @@ async function discover(s,category,page,facets={}){
   const items=firstBatch.items.slice(offset,offset+pageSize).map(item=>({...item})),hasNextPage=offset+items.length<firstBatch.items.length;
   if(d.resolveCovers){let cursor=0;await Promise.all(Array.from({length:Math.min(4,items.length)},async()=>{while(cursor<items.length){const item=items[cursor++];if(item.cover)continue;try{const metadata=(await detail(s,item.url)).data;item.cover=metadata.cover;item.category=metadata.category;}catch{}}}));}
   return remember(discoverCache,key,{items,hasNextPage,fallback:true},60000);
+ }
+ if(shouldResolveMetadata){
+  const items=firstBatch.items.slice(offset,offset+pageSize).map(item=>({...item}));
+  return remember(discoverCache,key,{items,hasNextPage:firstBatch.hasNextPage},60000);
  }
  let upstreamPage=Math.floor(offset/upstreamSize)+1,skip=offset%upstreamSize,hasNextPage=false,fallback=false;const items=[];
  while(items.length<pageSize){

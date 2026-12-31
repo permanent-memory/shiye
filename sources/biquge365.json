@@ -90,6 +90,12 @@
     },
     "pageSize": 30,
     "upstreamPageSize": 24,
+    "pagePatternByStatus": {
+      "2": "/full/{page}/"
+    },
+    "statusRouteLabels": {
+      "2": "完结"
+    },
     "resolveCovers": true,
     "facets": [
       {

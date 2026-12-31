@@ -36,17 +36,11 @@
     "readyCookie": "jieqiSearchJs"
   },
   "discover": {
-    "needsBrowser": true,
-    "browserNavigation": true,
-    "noHeadedFallback": true,
-    "preferFallback": true,
-    "readySelector": ".store_collist .bookbox",
-    "emptySelector": ".store_collist",
+    "baseUrl": "https://w.linovelib.com",
     "titlePattern": "轻小说文库",
-    "readyTextPattern": "[^|\\n]+\\|[^|\\n]+\\|[^|\\n]+\\|\\s*\\d{4}-\\d{2}-\\d{2}",
     "pageSize": 30,
     "upstreamPageSize": 30,
-    "pagePattern": "/wenku/{sort}_{theme}_{progress}_{anime}_{region}_{imprint}_0_{words}_{page}_{updated}.html",
+    "pagePattern": "/wenku/{sort}_{theme}_{progress}_{anime}_{region}_{imprint}_0_{words}_0_{page}_{updated}.html",
     "categories": [
       {
         "id": "monthvisit",
@@ -120,30 +114,14 @@
       }
     ],
     "rules": {
-      "list": ".store_collist .bookbox",
-      "name": ".bookname a@text",
-      "url": ".bookname a@href",
-      "cover": ".bookimg img@data-original",
-      "author": {
-        "selector": ".bookilnk@text",
-        "split": "|",
-        "index": 0
-      },
-      "imprint": {
-        "selector": ".bookilnk@text",
-        "split": "|",
-        "index": 1
-      },
-      "status": {
-        "selector": ".bookilnk@text",
-        "split": "|",
-        "index": 2
-      },
-      "updated": {
-        "selector": ".bookilnk@text",
-        "split": "|",
-        "index": 3
-      }
+      "list": "ol.book-ol li",
+      "name": ".book-title@text",
+      "url": ".book-layout@href",
+      "cover": ".book-cover img@data-src",
+      "author": ".book-author@text",
+      "imprint": ".tag-small.yellow@text",
+      "status": ".tag-small.red@text",
+      "updated": ".tag-small.blue@text"
     },
     "facets": [
       {
@@ -687,20 +665,7 @@
           }
         ]
       }
-    ],
-    "fallback": {
-      "url": "/",
-      "genericNovelLinks": true,
-      "coverPattern": "/files/article/image/{bucket}/{id}/{id}s.jpg",
-      "rules": {
-        "list": ".mind-book",
-        "name": ".bookname a@text",
-        "url": ".bookname a@href",
-        "cover": ".imgbox img@data-original",
-        "author": ".author@text",
-        "imprint": ".updatenum@text"
-      }
-    }
+    ]
   },
   "detail": {
     "catalogUrl": "/novel/{{id}}/catalog",
@@ -729,6 +694,7 @@
   "kind": "light",
   "needsBrowserForImage": false,
   "imageHosts": [
-    "readpai.com"
+    "readpai.com",
+    "bilinovel.net"
   ]
 }
