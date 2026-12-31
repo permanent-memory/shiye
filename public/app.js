@@ -367,7 +367,28 @@ function searchModeSources(){
  return selected?[selected]:available;
 }
 function belongsToMode(book){return (sources.find(s=>s.id===book.source)?.kind||'novel')===readerMode;}
-function syncReaderMode(){document.body.dataset.mode=readerMode;document.querySelectorAll('[data-reader-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.readerMode===readerMode)));}
+let modeIndicatorTimer=0;
+function modeIndicatorSpring(t){
+ const zeta=.6,omega=16,root=Math.sqrt(1-zeta*zeta),time=t*.36;
+ return Math.min(1.08,Math.max(0,1-Math.exp(-zeta*omega*time)*(Math.cos(omega*root*time)+(zeta/root)*Math.sin(omega*root*time))));
+}
+function syncModeIndicator(){
+ const switcher=document.querySelector('.mode-switch'),indicator=switcher?.querySelector('.mode-switch-indicator'),active=switcher?.querySelector('[data-reader-mode][aria-pressed="true"]');
+ if(!switcher||!active)return;
+ const parent=switcher.getBoundingClientRect(),rect=active.getBoundingClientRect();
+ const x=Math.round(rect.left-parent.left),width=Math.round(rect.width);if(!indicator||width<1)return;
+ const targetKey=`${x}:${width}`;
+ if(switcher.dataset.modeIndicatorTarget===targetKey)return;
+ clearInterval(modeIndicatorTimer);switcher.dataset.modeIndicatorTarget=targetKey;
+ const initial=switcher.dataset.modeIndicatorMounted!=='true';
+ const startX=Number(switcher.dataset.modeIndicatorX||x),startWidth=Number(switcher.dataset.modeIndicatorWidth||width);
+ if(initial){indicator.style.transform=`translate3d(${x}px,0,0)`;indicator.style.width=`${width}px`;switcher.dataset.modeIndicatorX=String(x);switcher.dataset.modeIndicatorWidth=String(width);switcher.dataset.modeIndicatorMounted='true';return;}
+ const started=performance.now();
+ const step=()=>{const progress=Math.min(1,(performance.now()-started)/360),e=modeIndicatorSpring(progress),nextX=startX+(x-startX)*e,nextWidth=startWidth+(width-startWidth)*e;indicator.style.transform=`translate3d(${nextX.toFixed(2)}px,0,0)`;indicator.style.width=`${nextWidth.toFixed(2)}px`;switcher.dataset.modeIndicatorX=String(nextX);switcher.dataset.modeIndicatorWidth=String(nextWidth);if(progress>=1){clearInterval(modeIndicatorTimer);indicator.style.transform=`translate3d(${x}px,0,0)`;indicator.style.width=`${width}px`;switcher.dataset.modeIndicatorX=String(x);switcher.dataset.modeIndicatorWidth=String(width);modeIndicatorTimer=0;}};
+ step();modeIndicatorTimer=setInterval(step,16);
+}
+function syncReaderMode(){document.body.dataset.mode=readerMode;document.querySelectorAll('[data-reader-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.readerMode===readerMode)));syncModeIndicator();requestAnimationFrame(syncModeIndicator);}
+let modeIndicatorResizeTimer;window.addEventListener('resize',()=>{clearTimeout(modeIndicatorResizeTimer);modeIndicatorResizeTimer=setTimeout(syncModeIndicator,80);},{passive:true});
 function resetDiscoverMode(){const available=modeSources().filter(s=>s.discoverCategories?.length||s.discover?.facets?.length),preferred=stored('shiye.discover.source.'+readerMode,null),s=available.find(s=>s.id===preferred)||available[0];if(s)restoreDiscoverSource(s);}
 async function changeReaderMode(next,nextView='discover'){
  if(!['novel','light'].includes(next))return;

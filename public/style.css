@@ -663,6 +663,24 @@ button.liquid-glass-control:focus-visible{outline:2px solid var(--liquid-blue);o
 @media(prefers-reduced-transparency:reduce){.liquid-glass{background:var(--surface);backdrop-filter:none;-webkit-backdrop-filter:none}.liquid-glass::before,.liquid-glass::after,.liquid-glass-control::before,.liquid-glass-control::after{display:none}.liquid-glass-control{background-image:none}}
 @media(pointer:coarse){.liquid-glass::before{opacity:.45}.liquid-glass-control::before{display:none}}
 
+/* Keep the glass surface still. The moving element is the independent
+   selection indicator, which avoids refraction layers being clipped or
+   painted over during a mode change. */
+.mode-switch{position:relative;isolation:isolate;display:flex;align-items:center;gap:8px;padding:4px 6px;border:1px solid color-mix(in srgb,var(--liquid-ink) 12%,transparent);border-radius:14px;background:color-mix(in srgb,var(--surface) 72%,transparent);box-shadow:inset 0 1px 0 rgba(255,255,255,.78),0 8px 22px rgba(35,53,44,.07);overflow:visible}
+.mode-switch-indicator{position:absolute;z-index:0;left:0;bottom:4px;width:0;height:32px;transform:translate3d(0,0,0);border:1px solid color-mix(in srgb,var(--liquid-blue) 42%,transparent);border-radius:10px;background:color-mix(in srgb,var(--liquid-blue) 15%,white);box-shadow:inset 0 1px 0 rgba(255,255,255,.78),0 4px 12px rgba(50,145,255,.16);pointer-events:none;will-change:transform,width}
+.mode-switch-indicator::after{content:"";position:absolute;inset:1px;border-radius:inherit;background:linear-gradient(115deg,rgba(255,255,255,.32),transparent 44%,rgba(255,255,255,.08));pointer-events:none}
+.mode-switch button.liquid-glass-control{position:relative;z-index:1;min-height:32px;height:32px;padding:0 12px;border:0;border-radius:8px;background:transparent;background-image:none;box-shadow:none;overflow:visible;transform:none!important;transition:color 180ms ease}
+.mode-switch button.liquid-glass-control::before,.mode-switch button.liquid-glass-control::after{display:none}
+.mode-switch button:hover,.mode-switch button:active{transform:none!important;background:transparent;box-shadow:none}
+.mode-switch button[aria-pressed=true]{color:var(--liquid-ink);background:transparent;box-shadow:none}
+
+/* Filter chips sit in horizontal scrollers. Do not translate their glass
+   boxes across the clipping edge. Their state change is carried by color,
+   edge light and shadow instead. */
+.facet-option,.category-chip{will-change:auto;transform:none!important;transition:background-color 180ms ease,border-color 180ms ease,color 180ms ease,box-shadow 180ms ease}
+.facet-option:hover,.facet-option:active,.category-chip:hover,.category-chip:active{transform:none!important}
+.facet-option[aria-pressed=true],.category-chip[aria-pressed=true]{box-shadow:inset 0 1px 0 rgba(255,255,255,.38),0 4px 12px rgba(50,145,255,.2)}
+
 /* Keep the optical layer from replacing layout positioning on anchored UI. */
 .site-header.liquid-glass{position:sticky;top:0}
 .app-dock.liquid-glass{position:fixed;left:0;right:0;bottom:0;z-index:40;transform:none}
