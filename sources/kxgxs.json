@@ -3,6 +3,9 @@
   "name": "开心果小说 · 轻小说",
   "lang": "zh-CN",
   "baseUrl": "https://kxgxs.com",
+  "proxyBaseUrl": "https://r.jina.ai/http://kxgxs.com",
+  "proxyFormat": "markdown",
+  "imageProxyBaseUrl": "https://wsrv.nl/?url=",
   "bookIdPattern": "/book/info/(\\d+)",
   "search": {
     "url": "/index.php/library/books?key={{key}}",
@@ -18,18 +21,18 @@
     "url": "/index.php/book/info/{{id}}",
     "catalogUrl": "/index.php/book/catalog/{{id}}",
     "rules": {
-      "name": "h1@text",
+      "name": "h2@text",
       "cover": ".detail-cover img@src",
       "author": ".byline@text",
       "intro": ".book-intro@text",
-      "category": ".book-overview .category@text",
-      "status": ".book-label.progress@text",
-      "updateTime": ".book-stats span:nth-child(3)@text",
-      "latestChapter": ".latest-card a@text"
+      "category": ".book-meta .category@text",
+      "status": ".book-meta .status@text",
+      "updateTime": ".book-stats@text",
+      "latestChapter": ".chapter-list a@text"
     }
   },
   "catalog": {
-    "list": "a[href*='/book/read/']",
+    "list": ".chapter-link",
     "name": "@text",
     "url": "@href"
   },
@@ -68,6 +71,9 @@
       }
     ],
     "pagePattern": "/index.php/library/books/{category}/{page}",
+    "pagePatternByStatus": {
+      "2": "/index.php/library/books/{category}/{page}?progress=finished"
+    },
     "pageSize": 30,
     "upstreamPageSize": 24,
     "rules": {
@@ -76,8 +82,8 @@
       "url": "h3 a@href",
       "cover": ".cover img@src",
       "author": ".author@text",
-      "status": ".card-top span:nth-child(2)@text",
-      "imprint": ".category@text"
+      "status": ".status@text",
+      "imprint": ".imprint@text"
     },
     "facets": [
       {

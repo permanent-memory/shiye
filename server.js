@@ -3,10 +3,22 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { spawnSync } = require('node:child_process');
 const cheerio = require('cheerio');
 const JSZip = require('jszip');
 const {directRequest}=require('./direct-request');
 const { searchHTML, pageHTML, fetchImageBuffer, closeBrowser } = require('./browser');
+// The desktop environment may expose a local HTTP proxy through Windows
+// Internet Settings while Node's fetch does not read that setting by default.
+// Honor an explicit proxy first, then the user's system setting so text-only
+// fallback sources remain usable in the packaged app as well.
+try {
+ const configuredProxy=process.env.HTTPS_PROXY||process.env.https_proxy||process.env.HTTP_PROXY||process.env.http_proxy||(()=>{
+  if(process.platform!=='win32')return '';
+  try { const output=spawnSync('reg',['query','HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings','/v','ProxyServer'],{windowsHide:true,encoding:'utf8'}).stdout||'';return output.match(/REG_(?:SZ|EXPAND_SZ)\s+(.+)/)?.[1]?.trim()||''; } catch { return ''; }
+ })();
+ if(configuredProxy){const {ProxyAgent,setGlobalDispatcher}=require('undici');setGlobalDispatcher(new ProxyAgent(configuredProxy.startsWith('http')?configuredProxy:'http://'+configuredProxy));}
+} catch { /* fetch can still use a direct connection when no proxy library is available */ }
 const bundledSources = fs.readdirSync(path.join(__dirname, 'sources')).filter(f=>f.endsWith('.json')).map(f=>JSON.parse(fs.readFileSync(path.join(__dirname,'sources',f),'utf8')));
 const customSourceDir = process.env.SHIYE_DATA_DIR || path.join(__dirname, '.shiye-data');
 const customSourceFile = path.join(customSourceDir, 'custom-sources.json');
@@ -174,16 +186,67 @@ async function request(url, options={}) {
  }
  throw new Error(last?.name==='AbortError'?'请求超时（每次 15 秒，已重试 2 次）':last?.message||'上游请求失败');
 }
+function escapeHtml(value){return String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));}
+function safeMarkdownUrl(value,base){try{const clean=String(value??'').trim().replace(/\s+["'][^"']*["']\s*$/,'');return new URL(clean,base).href;}catch{return '';}}
+function markdownInline(value,base){
+ let text=escapeHtml(String(value??''));
+ text=text.replace(/!\[([^\]]*)\]\(([^)]+)\)/g,(_,alt,url)=>{const href=safeMarkdownUrl(url,base);return href?`<img src="${escapeHtml(href)}" alt="${escapeHtml(alt)}">`:'';});
+ text=text.replace(/\[([^\]]+)\]\(([^)]+)\)/g,(_,label,url)=>{const href=safeMarkdownUrl(url,base);return href?`<a href="${escapeHtml(href)}">${label}</a>`:label;});
+ return text.replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>').replace(/`([^`]+)`/g,'<code>$1</code>');
+}
+function jinaMarkdownToHtml(raw,sourceUrl){
+ const lines=String(raw||'').replace(/\r\n?/g,'\n').split('\n');
+ const title=(lines.find(line=>/^Title:\s*/.test(line))||'').replace(/^Title:\s*/,'').trim();
+ const marker=lines.findIndex(line=>line.trim()==='Markdown Content:');
+ const body=(marker>=0?lines.slice(marker+1):lines).map(line=>line.trim()).filter(Boolean);
+ const read=/\/book\/read(?:\/|$)/i.test(sourceUrl);
+ const output=[];
+ if(read){
+  if(title)output.push(`<h1>${escapeHtml(title)}</h1>`);
+  output.push('<article class="chapter-content">');
+  for(const line of body){
+   if(/^#{1,6}\s+/.test(line))output.push(`<h2>${markdownInline(line.replace(/^#{1,6}\s+/,''),sourceUrl)}</h2>`);
+   else output.push(`<p>${markdownInline(line,sourceUrl)}</p>`);
+  }
+  output.push('</article>');
+  return output.join('');
+ }
+ let card=null;
+ const flushCard=()=>{if(!card)return;const status=card.status?`<span class="status">${escapeHtml(card.status)}</span>`:'';const author=card.author?`<span class="author">${escapeHtml(card.author)}</span>`:'';const imprint=card.imprint?`<span class="imprint">${escapeHtml(card.imprint)}</span>`:'';output.push(`<article class="book-card"><div class="cover"><img src="${escapeHtml(card.cover)}" alt="${escapeHtml(card.name)}"></div><h3><a href="${escapeHtml(card.href)}">${escapeHtml(card.name)}</a></h3>${author}${imprint}${status}</article>`);card=null;};
+ for(const line of body){
+  const imageCard=line.match(/^\[!\[[^\]]*\]\(([^)]+)\)(.*?)\]\(([^)]+)\)/);
+  if(imageCard){flushCard();const label=imageCard[2].trim();const statusMatch=label.match(/(连载中|已完结|完结)$/);card={cover:safeMarkdownUrl(imageCard[1],sourceUrl),name:(statusMatch?label.slice(0,statusMatch.index):label).trim(),status:statusMatch?.[1]||'',href:safeMarkdownUrl(imageCard[3],sourceUrl)};continue;}
+  if(card){
+   const heading=line.match(/^###\s+\[([^\]]+)\]\(([^)]+)\)/);if(heading){card.name=heading[1].trim();card.href=safeMarkdownUrl(heading[2],sourceUrl);continue;}
+   const author=line.match(/^(?:\[([^\]]+)\]\([^)]*\/author\/[^)]*\)|([^·]+))\s*·\s*\d+\s*章/);if(author){card.author=(author[1]||author[2]||'').trim();continue;}
+   if(/轻小说/.test(line)&&/(连载中|已完结|完结)/.test(line)){card.imprint=line.replace(/(连载中|已完结|完结).*$/,'').trim();card.status=line.match(/(连载中|已完结|完结)/)?.[1]||card.status;continue;}
+   if(/\/book\/(?:info|read)\//.test(line)||/^\[/.test(line)||line.length>20)continue;
+  }
+  const standalone=line.match(/^!\[[^\]]*\]\(([^)]+)\)/);
+  if(standalone){flushCard();output.push(`<div class="detail-cover"><img src="${escapeHtml(safeMarkdownUrl(standalone[1],sourceUrl))}" alt="封面"></div>`);continue;}
+  const heading=line.match(/^##\s+(.+)/);if(heading){flushCard();output.push(`<h2>${markdownInline(heading[1],sourceUrl)}</h2>`);continue;}
+  if(/^作者[：:]/.test(line)){flushCard();const match=line.match(/\*\*([^*]+)\*\*/);output.push(`<p class="byline">${escapeHtml(match?.[1]||line.replace(/^作者[：:]/,''))}</p>`);continue;}
+  if(/(已完结|连载中|完结)/.test(line)&&/\]\(/.test(line)){flushCard();const status=line.match(/(已完结|连载中|完结)/)?.[1]||'';const links=[...line.matchAll(/\[([^\]]+)\]\(([^)]+)\)/g)].map(m=>`<a class="category" href="${escapeHtml(safeMarkdownUrl(m[2],sourceUrl))}">${escapeHtml(m[1])}</a>`).join('');output.push(`<div class="book-meta"><span class="status">${escapeHtml(status)}</span>${links}</div>`);continue;}
+  if(/已收录章节|最近整理/.test(line)){flushCard();output.push(`<p class="book-stats">${markdownInline(line,sourceUrl)}</p>`);continue;}
+  if(/\/book\/read\//.test(line)){flushCard();const links=[...line.matchAll(/\[([^\]]+)\]\(([^)]+\/book\/read\/[^)]+)\)/g)].map(m=>`<a class="chapter-link" href="${escapeHtml(safeMarkdownUrl(m[2],sourceUrl))}">${escapeHtml(m[1].replace(/[_*]/g,''))}</a>`).join('');if(links)output.push(`<div class="chapter-list">${links}</div>`);continue;}
+  if(line.length>30&&!/^(LIBRARY|BOOKS|VOLUMES|RELATED STORIES|READER REVIEWS)/.test(line)&&!/^\[首页\]/.test(line)){flushCard();output.push(`<p class="book-intro">${markdownInline(line,sourceUrl)}</p>`);}
+ }
+ flushCard();
+ return output.join('');
+}
 async function document(url,s, options={}) {
  const requestOptions={...options,direct:!!s.direct,headers:{'User-Agent':'Mozilla/5.0','Accept-Language':'zh-CN,zh;q=0.9',...s.headers,...options.headers}};
+ if(s.proxyBaseUrl)requestOptions.headers['User-Agent']='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36';
  const key=JSON.stringify([s.id,url,requestOptions.method||'GET',requestOptions.body||'',requestOptions.headers]);
  if(pendingDocuments.has(key))return pendingDocuments.get(key);
  const operation=(async()=>{
-  const response=await request(url,requestOptions);
+  let requestUrl=url;
+  if(s.proxyBaseUrl){const upstream=new URL(url);requestUrl=s.proxyBaseUrl.replace(/\/$/,'')+upstream.pathname+upstream.search;}
+  const response=await request(requestUrl,{...requestOptions,direct:false});
   const charset=response.type.match(/charset\s*=\s*["']?([^\s;"']+)/i)?.[1]||'utf-8';
   let text;
   try{text=new TextDecoder(charset).decode(response.buffer);}catch{text=new TextDecoder('utf-8').decode(response.buffer);}
-  return cheerio.load(text);
+  return cheerio.load(s.proxyFormat==='markdown'?jinaMarkdownToHtml(text,url):text);
  })();
  pendingDocuments.set(key,operation);
  try{return await operation;}finally{pendingDocuments.delete(key);}
@@ -231,6 +294,7 @@ async function detail(s,url){
  const data={source:s.id,sourceName:s.name,url,name:rule($,$.root(),r.name),author:rule($,$.root(),r.author),intro:rule($,$.root(),r.intro),cover:absolute(rule($,$.root(),r.cover),s)};
  for(const field of ['category','status','updateTime','latestChapter'])data[field]=r[field]?rule($,$.root(),r[field]):'';
  data.updateTime=data.updateTime.replace(/^(?:更新时间|最后更新|更新于)[:：\s]*/,'');
+ const dateMatch=data.updateTime.match(/\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2})?)?/);if(dateMatch)data.updateTime=dateMatch[0];
  if(!data.name) throw new Error('未找到书籍详情，站点可能拦截了请求');
  if(metadataCache.size>=100)metadataCache.delete(metadataCache.keys().next().value);
  return remember(metadataCache,key,{data,$},60000);
@@ -310,7 +374,10 @@ async function discover(s,category,page,facets={}){
   $(rules.list).each((_,el)=>{const name=rule($,el,rules.name),href=rule($,el,rules.url);if(!name||!href)return;const url=absolute(href,s);if(seen.has(url))return;seen.add(url);const item={name,url,cover:absolute(rule($,el,rules.cover),requestSource)};for(const field of ['imprint','author','status','updated'])if(rules[field])item[field]=discoverField($,el,rules[field]);if(routedStatus)item.status=routedStatus;items.push(item);});
   if(fallbackUsed&&d.fallback.genericNovelLinks){$('a[href^="/novel/"]').each((_,el)=>{const href=$(el).attr('href')||'',match=href.match(/^\/novel\/\d+(?:\.html)?$/);if(!match)return;const context=$(el).closest('.bookbox,.mind-book,.book-info,.itemInfo');const contextual=context.find('.bookname,.book-name,.book-title').first().text().replace(/\s+/g,' ').trim();const raw=$(el).text().replace(/\s+/g,' ').trim();const name=contextual||$(el).attr('title')||$(el).attr('aria-label')||raw||$(el).find('img').attr('alt')||'';if(!name||/^(立即阅读|开始阅读|阅读)$/.test(name))return;const url=absolute(href,s);if(seen.has(url))return;seen.add(url);items.push({name,url,cover:fallbackCoverUrl(s,d.fallback,href,context)});});}
    if(shouldResolveMetadata){let cursor=0;await Promise.all(Array.from({length:Math.min(4,items.length)},async()=>{while(cursor<items.length){const item=items[cursor++];try{const metadata=(await detail(s,item.url)).data;for(const field of d.resolveMetadataFields){if(metadata[field])item[field]=metadata[field];}if(!item.cover&&metadata.cover)item.cover=metadata.cover;}catch{}}}));}
-   const rawItems=items.slice(),filteredItems=applyDiscoverFacets(rawItems,facets),hasNextPage=!fallbackUsed&&rawItems.length>0&&configuredPattern.includes('{page}')&&$('a[href]').toArray().some(el=>absolute($(el).attr('href'),requestSource)===pattern(n+1));
+   const rawItems=items.slice(),filteredItems=applyDiscoverFacets(rawItems,facets),hasLinkedNext=$('a[href]').toArray().some(el=>absolute($(el).attr('href'),requestSource)===pattern(n+1));
+   // Jina's Markdown conversion omits the site's pagination controls. A full
+   // upstream batch still indicates another page, so keep pagination usable.
+   const hasNextPage=!fallbackUsed&&rawItems.length>0&&configuredPattern.includes('{page}')&&(hasLinkedNext||rawItems.length>=Math.max(10,Math.floor(upstreamSize*.8)));
    return remember(discoverCache,cacheKey,{items:filteredItems,hasNextPage,fallback:fallbackUsed},60000);
  }
  const offset=(page-1)*pageSize,firstBatch=await upstream(1);
@@ -457,7 +524,8 @@ return http.createServer(async(req,res)=>{
   if(!s) return json(res,400,{error:'只允许代理已配置书源的图片'});
   const url=imageAllowed(target,s),referer=s.baseUrl+'/';
   const needsBrowserForImage=s.needsBrowserForImage??!!s.discover?.needsBrowser;
-  const result=await trackedSource(s,'image',async()=>{const image=needsBrowserForImage?await browserImage(url,referer):await request(url,{direct:!!s.direct,headers:{...s.headers,Referer:referer}});if(!isImageBuffer(image.buffer))throw new Error('上游未返回图片');return image;});
+  const imageUrl=s.imageProxyBaseUrl?s.imageProxyBaseUrl+encodeURIComponent(url):url;
+  const result=await trackedSource(s,'image',async()=>{const image=needsBrowserForImage?await browserImage(url,referer):await request(imageUrl,{direct:false,headers:s.imageProxyBaseUrl?{'User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36'}:{...s.headers,Referer:referer}});if(!isImageBuffer(image.buffer))throw new Error('上游未返回图片');return image;});
   return sendImage(res,result.buffer,result.type);
  }
  if(['/api/book','/api/detail','/api/catalog','/api/chapter','/api/content'].includes(u.pathname)){
