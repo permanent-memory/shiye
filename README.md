@@ -12,7 +12,7 @@
 
 <p align="center"><strong>一个安静的本地小说阅读器，把网文、轻小说、书架和阅读进度放在同一个窗口里。</strong></p>
 
-<p align="center"><a href="https://github.com/permanent-memory/shiye/releases/latest">立即下载 Windows 便携版</a> · <a href="#功能">查看功能</a> · <a href="#本地运行">从源码运行</a></p>
+<p align="center"><a href="https://github.com/permanent-memory/shiye/releases/download/v1.0.0/Shiye-1.0.0-portable.exe">立即下载 Windows 便携版 v1.0.0</a> · <a href="#功能">查看功能</a> · <a href="#本地运行">从源码运行</a></p>
 
 拾页是一款面向 Windows 的本地小说阅读器，提供网文和轻小说两种模式。它把在线书源、本地书籍、书架、阅读进度、书签和离线缓存放在同一个界面里。
 
@@ -96,11 +96,15 @@
 
 ## 快速下载
 
-Windows 用户可以直接下载最新便携版，双击后即可使用，不需要单独安装 Node.js。
+当前便携版为 v1.0.0。Windows 用户可以直接下载，双击后即可使用，不需要单独安装 Node.js。
 
-[下载 Shiye-1.0.0-portable.exe](https://github.com/permanent-memory/shiye/releases/latest/download/Shiye-1.0.0-portable.exe)
+[下载 Shiye-1.0.0-portable.exe](https://github.com/permanent-memory/shiye/releases/download/v1.0.0/Shiye-1.0.0-portable.exe)
 
-也可以打开 [GitHub Releases](https://github.com/permanent-memory/shiye/releases) 查看历史版本和文件校验值。
+当前文件 SHA256
+
+`FE60D92D7B04B2A9F394246A49CF4CD20CFB7C63A9BEFE4138EFEA2E11B12B31`
+
+也可以打开 [GitHub Releases](https://github.com/permanent-memory/shiye/releases) 查看当前版本、历史版本和文件校验值。
 
 ## 本地运行
 
